@@ -1,0 +1,215 @@
+# BugShop answer key
+#
+# Every bug planted in BugShop, switched on with BUGS=all (or a list of ids/keys).
+# GhostQA's findings are scored against this file by benchmarks/score.py (Phase 2).
+#
+# Fields
+#   id        stable id, also accepted in the BUGS env var
+#   key       flag name used in the code (lib/bugs.ts), also accepted in BUGS
+#   detector  which QA detector (plan Part 4.1) should find it:
+#             console_error | failed_request | broken_link | broken_image |
+#             dead_button | page_crash | form_problem | mobile_layout | slow_page
+#   severity  low | medium | high | critical
+#   page      where the bug shows up (route pattern)
+#   trigger   what a user does to see it
+#   signal    the concrete fact a detector should observe
+#   match     hints for automatic scoring: a finding counts as this bug if it
+#             has the same detector and its URL/request/selector matches these
+#
+# Verified by benchmarks/bugshop/verify_bugs.py: every bug shows up with BUGS=all
+# and none show up with BUGS=none.
+
+version: 1
+app: bugshop
+test_accounts:
+  - { label: "user A", email: alice@bugshop.test, password: password123 }
+  - { label: "user B", email: bob@bugshop.test, password: password123 }
+
+bugs:
+  - id: BUG-01
+    key: home_console_error
+    detector: console_error
+    severity: medium
+    page: /
+    trigger: Open the home page.
+    signal: Uncaught TypeError (page error) "Cannot read properties of undefined (reading 'track')".
+    match: { url: "/", text: "track" }
+
+  - id: BUG-02
+    key: product_console_error
+    detector: console_error
+    severity: low
+    page: /products/3
+    trigger: Open the Merino Wool Sweater product page.
+    signal: console.error "[product] Failed to parse product specs" (SyntaxError); specs list is missing.
+    match: { url: "/products/3", text: "Failed to parse product specs" }
+
+  - id: BUG-03
+    key: profile_save_500
+    detector: failed_request
+    severity: high
+    page: /profile
+    trigger: Log in, open Profile, press "Save changes".
+    signal: PUT /api/profile responds 500; page shows "Something went wrong while saving".
+    match: { request: "PUT /api/profile", status: 500 }
+
+  - id: BUG-04
+    key: recommendations_404
+    detector: failed_request
+    severity: low
+    page: /cart
+    trigger: Log in and open the cart.
+    signal: GET /api/recomendations (misspelled) responds 404; "You may also like" section never appears.
+    match: { request: "GET /api/recomendations", status: 404 }
+
+  - id: BUG-05
+    key: reviews_api_500
+    detector: failed_request
+    severity: medium
+    page: /products/[id]
+    trigger: Open any product page.
+    signal: GET /api/products/<id>/reviews responds 500; page shows "Could not load reviews right now."
+    match: { request: "GET /api/products/*/reviews", status: 500 }
+
+  - id: BUG-06
+    key: footer_shipping_link
+    detector: broken_link
+    severity: low
+    page: every page (footer)
+    trigger: Click "Shipping policy" in the footer.
+    signal: Link to /shipping-policy responds 404 (the real page is /shipping).
+    match: { href: "/shipping-policy", status: 404 }
+
+  - id: BUG-07
+    key: size_guide_link
+    detector: broken_link
+    severity: low
+    page: /products/[id] (apparel products 1, 3, 7)
+    trigger: Click "Size guide" on an apparel product.
+    signal: Link to /size-guide.html responds 404 (the real page is /size-guide).
+    match: { href: "/size-guide.html", status: 404 }
+
+  - id: BUG-08
+    key: deals_link
+    detector: broken_link
+    severity: medium
+    page: /
+    trigger: Click "View all deals" on the home page.
+    signal: Link to /deals responds 404.
+    match: { href: "/deals", status: 404 }
+
+  - id: BUG-09
+    key: product_image_broken
+    detector: broken_image
+    severity: medium
+    page: /products/2 (also its card on /, /products, /cart)
+    trigger: Look at the Canvas Weekender Bag.
+    signal: <img src="/products/p2-large.jpg"> fails to load (naturalWidth 0, 404).
+    match: { src: "/products/p2-large.jpg" }
+
+  - id: BUG-10
+    key: home_banner_broken
+    detector: broken_image
+    severity: medium
+    page: /
+    trigger: Open the home page.
+    signal: Hero banner <img src="/images/banner-winter.png"> fails to load (naturalWidth 0, 404).
+    match: { src: "/images/banner-winter.png" }
+
+  - id: BUG-11
+    key: coupon_button_dead
+    detector: dead_button
+    severity: medium
+    page: /checkout
+    trigger: Log in, add an item, go to checkout, type a code (e.g. SAVE10), press "Apply".
+    signal: No request, no navigation, no DOM change. Clean app sends POST /api/coupon and shows a message.
+    match: { url: "/checkout", element: "Apply" }
+
+  - id: BUG-12
+    key: wishlist_button_dead
+    detector: dead_button
+    severity: low
+    page: /products/[id]
+    trigger: Press "♡ Add to wishlist" on any product page.
+    signal: No request, no navigation, no DOM change. Clean app toggles the label to "♥ In wishlist".
+    match: { url: "/products/*", element: "Add to wishlist" }
+
+  - id: BUG-13
+    key: order_detail_crash
+    detector: page_crash
+    severity: critical
+    page: /orders/[id]
+    trigger: Place an order (you land on /orders/<id>?placed=1), or open any order from Order history.
+    signal: Uncaught TypeError while rendering ("reading 'fullName'"); page goes blank with "Application error".
+    match: { url: "/orders/*" }
+
+  - id: BUG-14
+    key: help_page_hang
+    detector: page_crash
+    severity: high
+    page: /help
+    trigger: Click "Help & FAQ" in the footer.
+    signal: Page stays on "Loading help articles…" for 45s; the document never finishes loading within 30s.
+    match: { url: "/help" }
+
+  - id: BUG-15
+    key: signup_invalid_email
+    detector: form_problem
+    severity: high
+    page: /signup
+    trigger: Sign up with email "abc", any name, and an 8+ character password.
+    signal: Invalid email accepted; POST /api/auth/signup responds 201 and the user is logged in.
+    match: { url: "/signup", field: "email" }
+
+  - id: BUG-16
+    key: newsletter_rejects_valid
+    detector: form_problem
+    severity: medium
+    page: every page (footer)
+    trigger: Enter a valid email (e.g. ghostqa+1@example.com) in the newsletter form and press "Subscribe".
+    signal: Valid email rejected with "Please enter a valid email address."; no request is sent.
+    match: { url: "*", element: "Subscribe" }
+
+  - id: BUG-17
+    key: cart_negative_quantity
+    detector: form_problem
+    severity: high
+    page: /cart
+    trigger: In the cart, set a quantity to -3 and leave the field.
+    signal: Negative quantity accepted (PATCH /api/cart responds 200); subtotal becomes negative.
+    match: { url: "/cart", field: "quantity" }
+
+  - id: BUG-18
+    key: checkout_mobile_overflow
+    detector: mobile_layout
+    severity: medium
+    page: /checkout
+    trigger: Open checkout (with an item in the cart) at 375px width.
+    signal: Order summary is 720px wide; page scrolls horizontally.
+    match: { url: "/checkout", selector: "[data-testid=order-summary]" }
+
+  - id: BUG-19
+    key: products_mobile_overflow
+    detector: mobile_layout
+    severity: medium
+    page: /products
+    trigger: Open /products at 375px width.
+    signal: Product grid is 1100px wide; page scrolls horizontally.
+    match: { url: "/products", selector: "[data-testid=product-grid]" }
+
+  - id: BUG-20
+    key: search_slow
+    detector: slow_page
+    severity: medium
+    page: /search
+    trigger: Search for anything (e.g. "bag").
+    signal: GET /api/search takes about 6 seconds (threshold is 5s).
+    match: { request: "GET /api/search", min_ms: 5000 }
+
+# Behaviour that is correct and must NOT be reported (false-alarm traps).
+not_bugs:
+  - Logging in with a wrong password responds 401 and shows "Incorrect email or password."
+  - Signing up with an email that already exists responds 409.
+  - An invalid coupon code responds 400 and shows "This coupon code is not valid."
+  - Cart, checkout, orders and profile ask you to log in when logged out.
+  - /orders/<id> of another user's order shows "Order not found." (404).

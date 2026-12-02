@@ -1,0 +1,680 @@
+================================================================================
+                                   GhostQA
+            An AI agent that tests your web app like a real user,
+              finds bugs and security gaps, and tells you how to fix them.
+
+                         Project Plan & Build Guide
+                     Owner: Kushagra Sharma  |  Started: Dec 2026
+================================================================================
+
+HOW TO USE THIS FILE
+--------------------
+This is the single source of truth for the project. We build it phase by phase.
+Each phase has: a goal, what we build, how we build it, what "done" means, and
+the questions you must be able to answer in an interview about that phase.
+Do not start a phase until the previous phase's "Definition of done" is met.
+Tick the checkboxes [ ] -> [x] as you go.
+
+
+================================================================================
+PART 1. THE PROJECT
+================================================================================
+
+1.1 ONE-LINE PITCH
+------------------
+"Paste your app's URL. GhostQA opens a real browser, explores your app like a
+user would, and hands you a report of bugs and security gaps, each with a
+screen recording, exact steps to reproduce, and how to fix it."
+
+1.2 THE PROBLEM
+---------------
+- Small teams and solo developers ship fast and test little. Manual QA is slow
+  and boring; writing end-to-end tests (Playwright/Cypress) takes days and the
+  tests break every time the UI changes.
+- Security is worse: most small apps never get a security review. Common
+  mistakes (one user can see another user's data, API keys left in JavaScript,
+  login pages with no rate limit, admin pages left open) go unnoticed until
+  someone abuses them.
+- GhostQA gives these teams an "AI tester + security reviewer" that needs no
+  test scripts: it figures out the app by itself.
+
+1.3 WHAT GHOSTQA DOES (FINAL VERSION)
+-------------------------------------
+QA mode (works on any URL the user is allowed to test):
+  1. Explores the app: discovers pages, forms, buttons and key user flows
+     (sign up, log in, search, add to cart, checkout, edit profile).
+  2. Detects functional bugs: broken links, JavaScript console errors, failed
+     network requests (4xx/5xx), forms that don't submit or show wrong errors,
+     buttons that do nothing, pages that crash or hang, broken images, layout
+     that breaks on mobile width.
+  3. Records evidence for each bug: screenshot, short video clip, the steps the
+     agent took, and the console/network logs at that moment.
+  4. Writes a report and can file each bug as a GitHub issue.
+
+Security mode (ONLY on sites the user has proven they own, see Part 3):
+  5. Runs safe, non-destructive security checks: missing security headers,
+     insecure cookies, leaked secrets in JS bundles, exposed files and admin
+     pages, missing rate limits on login, CORS misconfiguration, outdated
+     frontend libraries with known CVEs, and broken access control (account A
+     can see account B's data).
+  6. For each finding: severity, evidence, plain-English "why it matters",
+     and a concrete fix for the user's stack.
+
+Developer extras:
+  7. Every agent run is traced with Agent Doctor (your own open-source tool),
+     so we can measure cost, latency and agent mistakes.
+  8. An MCP server so Claude/Cursor can ask "what did GhostQA find on my
+     staging site?" and get answers.
+
+1.4 WHAT GHOSTQA IS NOT (SCOPE LIMITS - IMPORTANT)
+--------------------------------------------------
+- Not a replacement for a QA team or a professional penetration test.
+- Not a hacking tool: no attacks on sites the user doesn't own, no destructive
+  actions, no denial of service, no exploiting found issues beyond proving
+  they exist.
+- Will NOT handle (documented as known limits): CAPTCHAs, 2FA/OTP logins,
+  payment gateways with real money, canvas/WebGL-heavy apps, native mobile
+  apps, multi-tab flows.
+These limits go in the README. Being honest about them makes the project look
+more professional, not less.
+
+1.5 WHY THIS PROJECT (THE STORY FOR INTERVIEWS)
+-----------------------------------------------
+- Full stack: Next.js dashboard, FastAPI backend, Postgres, Redis job queue,
+  Docker workers, file storage, real-time live view over WebSockets.
+- AI depth: a multimodal browser agent that plans, acts, observes and decides
+  what counts as a bug; evals with an answer key; cost and latency control.
+- Security awareness: ownership verification, safety guardrails, OWASP-style
+  checks, responsible design.
+- Measurable: "found X of Y planted bugs with Z false alarms" and "found X of Y
+  vulnerability categories in OWASP Juice Shop".
+- Continuity: builds on Agent Doctor (agent evals) and your MCP work at the
+  startup. Your projects tell one story: "I build and measure AI agents."
+
+
+================================================================================
+PART 2. ARCHITECTURE
+================================================================================
+
+2.1 BIG PICTURE
+---------------
+
+  [ User / Browser ]
+          |
+          v
+  [ Next.js Dashboard ]  <--- WebSocket (live screen, live log) ---+
+          |                                                        |
+          v  REST (create project, start scan, read reports)       |
+  [ FastAPI Backend ] ----> [ Postgres ]  (users, projects, runs,  |
+          |                               steps, findings)         |
+          v  enqueue job                                           |
+  [ Redis ] (job queue + pub/sub for live events) -----------------+
+          |
+          v  worker picks job
+  [ Agent Worker (Python, Docker) ]
+     |-- Playwright (headless Chromium)  -> the target web app
+     |-- LLM (vision model)              -> decides next action, judges bugs
+     |-- Detectors (plain code)          -> console/network/visual/security checks
+     |-- Agent Doctor                    -> traces every LLM + tool call
+     |-- Storage (MinIO local / GCS)     -> screenshots, videos, HAR files
+          |
+          v
+  [ Report Generator ] -> dashboard report, Markdown/PDF export, GitHub issues
+  [ MCP Server ]       -> Claude / Cursor can query runs and findings
+
+2.2 TECH STACK AND WHY
+----------------------
+Frontend
+  - Next.js (App Router) + TypeScript + Tailwind + ShadCN
+    Why: your strongest frontend stack; server components for reports.
+  - Socket.IO client (or native WebSocket) for live view.
+
+Backend API
+  - FastAPI (Python) + Pydantic
+    Why: the agent and Playwright are Python; one language for backend +
+    workers keeps it simple. You already list FastAPI and Pydantic.
+  - Auth: simple email/password or GitHub OAuth (NextAuth on the frontend,
+    JWT verified by FastAPI).
+
+Jobs and real-time
+  - Redis: job queue (via "arq" or "RQ", both simple Python queues) and pub/sub
+    to stream live events (current screenshot, current step) to the dashboard.
+    Why a queue: a scan takes minutes; the API must not block. Workers can
+    crash and retry without losing the job.
+
+Agent worker
+  - Playwright (Python) with headless Chromium.
+  - LLM: a vision-capable model behind one small wrapper class, so you can
+    switch between Gemini / Claude / GPT. Default to a cheap fast model for
+    navigation and a stronger model only for judging "is this a bug?".
+  - Agent Doctor instrument() around the LLM client and @trace_tool on browser
+    actions.
+
+Data and files
+  - Postgres (Neon in the cloud, or local via Docker).
+  - Object storage: RustFS locally (S3-compatible; MinIO images were
+    discontinued), Google Cloud Storage in production (you
+    list GCP).
+
+Infra
+  - Docker Compose for local: web, api, worker, postgres, redis, minio,
+    demo-app, juice-shop.
+  - Deploy: dashboard on Vercel, API + worker on a GCP VM or Cloud Run.
+  - GitHub Actions: lint, tests, and the benchmark on every push.
+
+2.3 DATA MODEL (POSTGRES TABLES)
+--------------------------------
+users          id, email, name, created_at
+projects       id, user_id, name, base_url, verified (bool),
+               verification_token, verified_at
+credentials    id, project_id, label ("user A", "user B"), username,
+               password_encrypted   (test accounts the user provides)
+runs           id, project_id, mode ("qa" | "security"), status
+               (queued | running | done | failed | stopped), started_at,
+               finished_at, pages_visited, steps_taken, llm_cost_usd,
+               max_steps, max_cost_usd
+steps          id, run_id, index, action ("click", "type", "navigate", ...),
+               target (selector/description), url, screenshot_key,
+               llm_reasoning, duration_ms
+findings       id, run_id, type ("console_error", "broken_link",
+               "idor", "missing_hsts", ...), category ("bug" | "security"),
+               severity ("low" | "medium" | "high" | "critical"), title,
+               description, evidence_step_ids, evidence_files,
+               repro_steps, fix_suggestion, status ("open" | "dismissed" |
+               "filed"), github_issue_url
+audit_log      id, user_id, project_id, action, target_url, created_at
+
+2.4 THE AGENT LOOP (HOW THE AI ACTUALLY WORKS)
+----------------------------------------------
+Every step:
+  1. OBSERVE  - take a screenshot + extract a simplified list of interactive
+                elements (buttons, links, inputs) from the page's
+                accessibility tree, each with a short id.
+  2. REMEMBER - keep a compact memory: pages visited (hash of URL + main
+                content), flows completed, actions already tried on this page.
+  3. DECIDE   - send the LLM: the goal ("explore and test this app"), the
+                current page elements, the memory summary, and the screenshot.
+                It returns ONE action as JSON:
+                {"action": "click", "element_id": 14,
+                 "reason": "open the signup form"}
+  4. ACT      - Playwright performs the action. Use the element id, never
+                let the LLM write raw CSS selectors (more reliable).
+  5. CHECK    - run the plain-code detectors on what just happened (new console
+                errors? failed requests? page crashed? nothing changed?).
+  6. LOOP     - stop when: max steps reached, max cost reached, no new pages
+                for N steps, or the user presses Stop.
+
+Key design rules:
+  - Plain code detects facts (console error, 500 response). The LLM is only
+    used where judgment is needed (what to click next, "does this error
+    message make sense?"). This keeps cost low and results reliable - the same
+    idea as Agent Doctor's deterministic detectors.
+  - Loop protection: never repeat the same action on the same page state more
+    than twice; track visited states by hash.
+  - Budgets: every run has max_steps (e.g. 150) and max_cost_usd (e.g. $0.50).
+  - Test data: the agent fills forms with clearly fake data
+    (ghostqa+<random>@example.com, "GhostQA Test User").
+
+
+================================================================================
+PART 3. SAFETY AND ETHICS RULES (NON-NEGOTIABLE)
+================================================================================
+
+Scanning or attacking a site without permission is illegal in India (IT Act,
+2000) and in most countries. GhostQA must be impossible to misuse casually.
+
+R1. Ownership verification before ANY security check.
+    The user proves ownership by ONE of:
+      a) adding a DNS TXT record:  ghostqa-verify=<token>
+      b) uploading a file:  https://their-site/.well-known/ghostqa-<token>.txt
+    Localhost and private network URLs (127.0.0.1, 192.168.x.x, docker
+    services) are allowed without verification, because they are the user's
+    own machine.
+R2. QA mode on unverified sites is limited to normal browsing behavior
+    (clicking, reading, filling forms with test data) at human-like speed.
+R3. Non-destructive only. No deleting data, no mass form submission, no
+    attempts to crash or overload the site. Security checks send a small,
+    fixed number of requests.
+R4. Rate limits. Max ~2 requests per second per target; hard cap per run.
+R5. Stay in scope. Never follow links to other domains during a scan.
+R6. Audit log. Every scan records who ran it, on what URL, when.
+R7. Proof, not exploitation. When an issue is found, record minimal evidence
+    that it exists and stop. Never extract real user data beyond what proves
+    the issue (and only from the user's own test accounts).
+R8. Clear terms of use on the site: "Only scan apps you own or have written
+    permission to test."
+
+Interview tip: when someone asks "couldn't this be used for hacking?", walk
+them through R1-R8. This is a strong answer that shows maturity.
+
+
+================================================================================
+PART 4. WHAT GHOSTQA DETECTS
+================================================================================
+
+4.1 QA DETECTORS (Phase 2)
+--------------------------
+ #  Detector                 How it works (plain code unless noted)
+ 1  Console errors           Listen to page "console" and "pageerror" events
+ 2  Failed requests          Listen to "response" events; flag 4xx/5xx on
+                             same-origin requests (ignore expected 401 on
+                             logout etc.)
+ 3  Broken links             Collect hrefs; check status codes (HEAD/GET)
+ 4  Broken images            Images with naturalWidth == 0
+ 5  Dead buttons             Click causes no navigation, no DOM change, no
+                             network request -> "button does nothing"
+ 6  Page crash / hang        Navigation timeout, blank page, error overlay
+ 7  Form problems            Submit with valid data fails, or invalid data is
+                             accepted (e.g. bad email). LLM judges if the
+                             error message is sensible.
+ 8  Mobile layout            Re-render key pages at 375px width; flag
+                             horizontal scroll / elements off screen
+ 9  Slow pages               Page load or action > threshold (e.g. 5s)
+
+4.2 SECURITY CHECKS (Phases 6-7, verified sites only)
+-----------------------------------------------------
+ #  Check                    What it looks for                       Severity
+ S1 Security headers         Missing Content-Security-Policy,         Low-Med
+                             Strict-Transport-Security,
+                             X-Frame-Options / frame-ancestors,
+                             X-Content-Type-Options
+ S2 Cookie flags             Session cookies without HttpOnly,        Medium
+                             Secure, SameSite
+ S3 Leaked secrets           Scan downloaded JS bundles and source    High
+                             maps for API key patterns (AWS, Stripe,
+                             OpenAI, Firebase admin, private keys)
+ S4 Exposed files/pages      Small fixed list of well-known paths     High
+                             (/.env, /.git/config, /admin,
+                             /debug, /phpinfo, backup files) that
+                             should never be public
+ S5 Broken access control    User gives 2 test accounts (A and B).    Critical
+    (IDOR)                   Agent records URLs/API calls that
+                             return A's private objects, then
+                             replays them logged in as B. If B can
+                             read A's data -> finding.
+ S6 Missing rate limit       Send a small, capped number (e.g. 15)    Medium
+                             of wrong-password logins to a TEST
+                             account; if none are blocked/slowed
+                             -> finding
+ S7 CORS misconfiguration    API reflects any Origin with             Medium-High
+                             credentials allowed
+ S8 Outdated libraries       Detect frontend library versions         Varies
+                             (React, jQuery, Lodash, etc.) and match
+                             against a public vulnerability database
+                             (OSV.dev API)
+ S9 Mixed content / HTTP     Pages or forms loaded over plain HTTP    Medium
+
+Every finding includes: severity, evidence (request/response, screenshot),
+"why it matters" in plain English, and a fix snippet (e.g. the exact header to
+add in Next.js / Express / Nginx).
+
+S5 is the star feature: it is the most common serious bug in real apps (OWASP
+Top 10 #1: Broken Access Control), and it genuinely needs an agent that can log
+in and click around. Simple scanners can't do it.
+
+
+================================================================================
+PART 5. HOW WE PROVE IT WORKS (BENCHMARKS)
+================================================================================
+
+5.1 "BugShop" - our own planted-bug demo app (built in Phase 0)
+  A small Next.js e-commerce app (sign up, login, product list, search, cart,
+  checkout, profile) with 20 deliberately planted bugs that can be switched on
+  and off with flags, plus a few planted security issues. An answer key file
+  lists every planted bug and where it is.
+  Metric: recall (bugs found / bugs planted), precision (real findings / all
+  findings), false alarms on the clean version, cost and time per run.
+
+5.2 OWASP Juice Shop (Phase 7)
+  A free, deliberately vulnerable app made for testing security tools. Runs
+  locally in Docker. We measure which vulnerability categories GhostQA finds.
+
+5.3 Real apps (Phase 8)
+  Run GhostQA on 3-5 of your own past projects (SARAS, Mockverse, the
+  inventory system) and write down what it found. Real findings on real apps
+  make a great LinkedIn post.
+
+Rule: the benchmark runs in CI. If a change makes recall drop, the build
+fails (same as Agent Doctor's answer-key test).
+
+
+================================================================================
+PART 6. REPOSITORY STRUCTURE
+================================================================================
+
+ghostqa/
+  apps/
+    web/                 Next.js dashboard
+    api/                 FastAPI app (routes, auth, schemas)
+  worker/
+    agent/               observe / decide / act loop, memory, prompts
+    detectors/           QA detectors (one file each)
+    security/            security checks (one file each)
+    browser/             Playwright helpers, element extraction
+    reporting/           report builder, GitHub issue filer
+  mcp_server/            MCP tools over the same database
+  benchmarks/
+    bugshop/             the planted-bug demo app + answer_key.yaml
+    juice_shop/          docker config + expected results
+    score.py             runs a benchmark and prints recall/precision
+  infra/
+    docker-compose.yml
+  docs/
+    architecture.md, safety.md, detectors.md, LIMITATIONS.md
+  tests/
+  README.md
+
+
+================================================================================
+PART 7. THE PHASES (WE WORK ON THESE ONE BY ONE)
+================================================================================
+Estimated total: 8-9 weeks at ~2-3 hours on weekdays + more on weekends.
+Each phase ends with something you can demo.
+
+--------------------------------------------------------------------------------
+PHASE 0 - FOUNDATIONS AND THE TEST TARGET                          (Week 1)
+--------------------------------------------------------------------------------
+Goal: set up the repo and build the app we will test against. You can't
+measure an AI tester without a target where you know the right answers.
+
+Tasks
+  [x] Create the monorepo with the structure in Part 6; Docker Compose with
+      postgres, redis, minio. (MinIO no longer publishes Docker images, so
+      local storage is RustFS, an S3-compatible drop-in.)
+  [x] Build "BugShop" (Next.js): signup, login, product list, search, product
+      page, cart, checkout (fake), profile page, order history.
+  [x] Add a bug-flag system: env var BUGS=all|none|<list>. Plant 20 bugs
+      across the 9 QA detector types (e.g. checkout button does nothing, search
+      throws a console error, broken image on product page, profile save
+      returns 500, signup accepts "abc" as email, layout breaks at 375px).
+  [x] Write benchmarks/bugshop/answer_key.yaml listing each bug: id, type,
+      page, how to trigger it.
+  [x] Set up GitHub Actions: lint + tests. (Also runs verify_bugs.py in a
+      real browser: all 20 bugs with BUGS=all, none with BUGS=none.)
+
+Definition of done
+  - `docker compose up` runs BugShop with bugs on or off.
+  - Answer key has 20 bugs, each manually confirmed.
+
+Learn / be ready to explain
+  - Why build a test target with an answer key instead of testing on random
+    sites? (You can measure recall and precision exactly.)
+
+--------------------------------------------------------------------------------
+PHASE 1 - THE BROWSER AGENT CORE                                   (Week 2)
+--------------------------------------------------------------------------------
+Goal: a command-line agent that explores BugShop on its own.
+
+Tasks
+  [ ] Playwright wrapper: open page, screenshot, click, type, navigate, go
+      back, scroll; capture console + network events.
+  [ ] Element extractor: from the accessibility tree / DOM, build a numbered
+      list of interactive elements (role, text, label, element id).
+  [ ] LLM wrapper class with one method: decide(observation, memory) ->
+      action JSON. Validate the JSON with Pydantic; retry once if invalid.
+  [ ] Memory: visited-state hashes, actions tried per state, flows done.
+  [ ] Loop protection + budgets (max_steps, max_cost_usd).
+  [ ] Run log saved as JSON: each step with action, reason, URL, screenshot.
+  [ ] Instrument with Agent Doctor (instrument() + @trace_tool).
+  [ ] CLI: `ghostqa explore http://localhost:3000 --max-steps 100`
+
+Definition of done
+  - The agent signs up, logs in, searches, adds to cart and reaches checkout on
+    BugShop without help, in under 100 steps, under $0.50.
+  - It never gets stuck repeating the same action more than twice.
+
+Learn / be ready to explain
+  - Why element ids instead of letting the LLM write selectors?
+  - How do you detect "the page didn't change"?
+  - How do you stop infinite loops and runaway cost?
+  - Screenshot vs accessibility tree: what does each give the model?
+
+--------------------------------------------------------------------------------
+PHASE 2 - BUG DETECTION AND EVIDENCE                               (Week 3)
+--------------------------------------------------------------------------------
+Goal: turn exploration into findings with proof.
+
+Tasks
+  [ ] Implement QA detectors 1-9 (Part 4.1), one file each, each with tests.
+  [ ] Finding model: type, severity, title, description, evidence step ids,
+      repro steps (generated from the step log), files.
+  [ ] Evidence capture: screenshot at the moment of the bug, Playwright video
+      of the run (cut clip around the step), HAR/network log.
+  [ ] De-duplication: the same bug seen 5 times = 1 finding.
+  [ ] LLM "judge" only for form-validation and "does this look broken?" cases;
+      everything else is plain code.
+  [ ] benchmarks/score.py: run on BugShop, compare findings to the answer key,
+      print recall, precision, false alarms, cost, time.
+
+Definition of done
+  - Recall >= 70% on BugShop with bugs on; <= 2 false alarms with bugs off.
+  - Every finding has a screenshot and reproducible steps.
+  - Write the first numbers in the README (even if not perfect yet).
+
+Learn / be ready to explain
+  - How do you tell a real bug from the agent's own mistake?
+  - Why plain-code detectors first and LLM judgment second?
+  - How did you measure precision and recall?
+
+--------------------------------------------------------------------------------
+PHASE 3 - THE PLATFORM: API, QUEUE, WORKERS, DATABASE             (Week 4)
+--------------------------------------------------------------------------------
+Goal: turn the CLI into a real service that many users can use at once.
+
+Tasks
+  [ ] Postgres schema (Part 2.3) with migrations (Alembic).
+  [ ] FastAPI routes: auth, projects CRUD, start run, stop run, get run, list
+      findings, update finding status.
+  [ ] Redis queue (arq or RQ): API enqueues a run; worker picks it up.
+  [ ] Worker runs in its own Docker container with Chromium; one browser per
+      run; cleans up on crash.
+  [ ] Run state machine: queued -> running -> done | failed | stopped.
+      If a worker dies, the run is marked failed and can be retried.
+  [ ] Upload screenshots/videos to MinIO; store keys in Postgres.
+  [ ] Publish live events to Redis pub/sub (step started, screenshot, finding).
+
+Definition of done
+  - Two scans can run at the same time on two workers.
+  - Killing a worker mid-run marks the run failed cleanly; no stuck "running".
+
+Learn / be ready to explain
+  - Why a queue instead of running the scan inside the API request?
+  - What happens if a worker crashes mid-run?
+  - How would you scale to 100 scans at once? (more workers, browser pool,
+    per-user limits)
+
+--------------------------------------------------------------------------------
+PHASE 4 - THE DASHBOARD AND LIVE VIEW                              (Week 5)
+--------------------------------------------------------------------------------
+Goal: the part recruiters see. Make it look and feel like a real product.
+
+Tasks
+  [ ] Next.js app: login, projects list, "New scan" form (URL, mode, test
+      accounts, budget).
+  [ ] LIVE VIEW page: the agent's current screenshot updating every step, a
+      live log of actions with the agent's reasoning ("Clicking 'Add to cart'
+      to test the cart flow"), findings appearing as they're found, Stop
+      button. (WebSocket/Socket.IO from FastAPI, fed by Redis pub/sub.)
+  [ ] Report page: summary (pages covered, bugs by severity, cost, time),
+      findings list with filters, finding detail with screenshot, video clip,
+      repro steps, fix suggestion.
+  [ ] Export report as Markdown/PDF.
+
+Definition of done
+  - A non-technical person can start a scan, watch it live, and understand the
+    report without explanation.
+  - Record a rough 60-second screen recording of a scan.
+
+Learn / be ready to explain
+  - How do live updates flow from the worker to the browser?
+  - Server vs client components: which parts are which and why?
+
+--------------------------------------------------------------------------------
+PHASE 5 - EVALS, COST AND QUALITY                                  (Week 6)
+--------------------------------------------------------------------------------
+Goal: make it measurably better and cheaper. This is where AI-engineering
+depth shows.
+
+Tasks
+  [ ] Run the BugShop benchmark 5 times per configuration (agents are random;
+      report the average and spread).
+  [ ] Use Agent Doctor scans on the recorded runs: find duplicate actions,
+      context bloat, expensive model calls; fix them.
+  [ ] Experiments, each measured: cheaper model for navigation, smaller
+      screenshots, pruning the element list, better memory summary, prompt
+      caching.
+  [ ] Keep a results table in docs/evals.md: config -> recall, precision,
+      cost/run, time/run.
+  [ ] Add the benchmark to CI (a small version) so regressions fail the build.
+
+Definition of done
+  - A results table showing at least one real improvement, e.g.
+    "recall 70% -> 85%, cost per run $0.45 -> $0.18".
+
+Learn / be ready to explain
+  - Why run each benchmark multiple times?
+  - Which change had the biggest effect, and why?
+  - How did you trade off cost vs accuracy?
+
+--------------------------------------------------------------------------------
+PHASE 6 - SECURITY MODE PART 1: SAFETY + PASSIVE CHECKS            (Week 7)
+--------------------------------------------------------------------------------
+Goal: add security mode the responsible way.
+
+Tasks
+  [ ] Ownership verification (DNS TXT or .well-known file); "verified" badge
+      on the project; security mode disabled until verified (localhost
+      exempt).
+  [ ] Safety guardrails R1-R8 in code: same-domain only, rate limiter, request
+      cap, audit log, terms-of-use checkbox.
+  [ ] Checks S1 (headers), S2 (cookies), S3 (leaked secrets), S9 (mixed
+      content). These only read responses the browser already receives.
+  [ ] S8 (outdated libraries) via OSV.dev lookups.
+  [ ] Fix-suggestion library: for each check, the fix for Next.js, Express,
+      Django/FastAPI and Nginx.
+  [ ] Plant matching security issues in BugShop and add them to the answer
+      key.
+
+Definition of done
+  - Security mode refuses to run on an unverified public domain.
+  - All planted passive issues in BugShop are found with correct fixes shown.
+
+Learn / be ready to explain
+  - Walk through R1-R8 and why each exists.
+  - What does each security header protect against?
+
+--------------------------------------------------------------------------------
+PHASE 7 - SECURITY MODE PART 2: ACTIVE CHECKS + JUICE SHOP         (Week 8)
+--------------------------------------------------------------------------------
+Goal: the hard, impressive checks, still safe and bounded.
+
+Tasks
+  [ ] S5 Broken access control (IDOR) with two test accounts:
+        1. Log in as A, explore, record requests that return A's private
+           objects (orders, profile, invoices) and their ids.
+        2. Log in as B, replay those exact requests.
+        3. If B gets A's data -> critical finding with both requests as
+           evidence.
+  [ ] S4 Exposed files/pages from a small fixed path list.
+  [ ] S6 Rate-limit check on login with a capped number of attempts against
+      the TEST account only.
+  [ ] S7 CORS check.
+  [ ] Run against OWASP Juice Shop in Docker; record which categories were
+      found, missed, and any false alarms in docs/benchmarks.md.
+
+Definition of done
+  - IDOR planted in BugShop is found reliably (5 out of 5 runs).
+  - A written Juice Shop scorecard exists, with honest misses.
+
+Learn / be ready to explain
+  - What is IDOR and why can't a simple scanner find it?
+  - How do you make sure the check never harms real user data?
+  - What did GhostQA miss in Juice Shop and why?
+
+--------------------------------------------------------------------------------
+PHASE 8 - INTEGRATIONS, LAUNCH AND STORY                           (Week 9)
+--------------------------------------------------------------------------------
+Goal: ship it publicly and turn it into interviews.
+
+Tasks
+  [ ] GitHub integration: "File issue" button creates a well-formatted issue
+      (title, steps, screenshot link, fix).
+  [ ] MCP server: tools list_runs, get_findings, explain_finding,
+      start_scan (localhost/verified only).
+  [ ] Deploy: dashboard on Vercel, API + workers on GCP; a public demo with
+      BugShop pre-loaded so recruiters can click "Run demo scan".
+  [ ] README: GIF of live view at the top, architecture diagram, benchmark
+      numbers, safety section, LIMITATIONS.md.
+  [ ] 60-90 second demo video.
+  [ ] Run on 3-5 of your own old projects; write a LinkedIn post about real
+      findings ("I pointed my AI tester at my own college project. It found
+      11 bugs and 1 critical security hole.").
+  [ ] Add to resume, GitHub profile README, LinkedIn Featured.
+
+Definition of done
+  - Anyone can open the live demo and watch a scan within 1 minute.
+  - Resume line has real numbers.
+
+
+================================================================================
+PART 8. RISKS AND HOW WE HANDLE THEM
+================================================================================
+Risk                                  Plan
+Agent gets stuck / loops              State hashing, action limits, budgets
+LLM cost too high                     Plain-code detectors, cheap model for
+                                      navigation, small screenshots, caching
+Flaky results (different each run)    Run benchmarks 5x, report averages
+False alarms annoy users              Precision over recall; LLM judge only
+                                      where needed; "dismiss" button
+Misuse for attacking sites            Ownership verification + R1-R8
+Scope creep / never finishing         Each phase ends demoable; Phases 0-5
+                                      alone are already a strong project
+Sites with CAPTCHA / 2FA              Documented as a limit; user can give a
+                                      test account without 2FA
+
+
+================================================================================
+PART 9. RESUME, DEMO AND INTERVIEW STORY
+================================================================================
+
+Resume line (fill numbers from real results):
+  GhostQA | Next.js, FastAPI, Playwright, Postgres, Redis, Docker
+  - AI agent that explores web apps like a real user to find bugs and security
+    flaws, with screen recordings, repro steps and fixes for each finding.
+  - Found X/20 planted bugs with Y false alarms; cut cost per scan from $A to
+    $B through evals traced with Agent Doctor.
+  - Detects broken access control (IDOR) with two-account replay, leaked
+    secrets and missing rate limits, only on ownership-verified sites; found X
+    of Y vulnerability categories in OWASP Juice Shop.
+
+30-second pitch:
+  "I built GhostQA, an AI agent that tests web apps like a real user. You give
+  it a URL, it opens a browser, explores the app, and reports bugs and
+  security issues with screen recordings and fixes. The interesting part was
+  making it reliable: I built a test app with 20 planted bugs as an answer key,
+  and used my own open-source tool, Agent Doctor, to measure and cut the
+  agent's cost and mistakes. In security mode it can catch broken access
+  control by logging in as two users, but only after the owner verifies the
+  domain."
+
+Demo order (for interviews or video):
+  1. Paste BugShop URL, start scan. 2. Live view: agent clicking, reasoning.
+  3. Findings appear live. 4. Open one: video + steps + fix. 5. Security
+  report: IDOR finding with both requests. 6. Benchmark table.
+
+
+================================================================================
+PART 10. PROGRESS TRACKER
+================================================================================
+Phase 0  Foundations + BugShop            [x] done (Dec 2026)
+Phase 1  Browser agent core               [ ] not started
+Phase 2  Bug detection + evidence         [ ] not started
+Phase 3  API, queue, workers, DB          [ ] not started
+Phase 4  Dashboard + live view            [ ] not started
+Phase 5  Evals, cost, quality             [ ] not started
+Phase 6  Security: safety + passive       [ ] not started
+Phase 7  Security: active + Juice Shop    [ ] not started
+Phase 8  Integrations + launch            [ ] not started
+
+Next step: Phase 1.
+================================================================================

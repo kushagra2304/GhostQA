@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bugshop:
+    name: BugShop - lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: benchmarks/bugshop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: benchmarks/bugshop/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  python:
+    name: Python - ruff, pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  bugshop-verify:
+    name: BugShop - every planted bug confirmed in a real browser
+    needs: [bugshop, python]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: benchmarks/bugshop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build BugShop
+        working-directory: benchmarks/bugshop
+        run: npm ci && npm run build
+      - name: Install Playwright
+        run: |
+          pip install -r requirements-dev.txt
+          python -m playwright install --with-deps chromium
+      - name: Start BugShop twice (all bugs on :3000, clean on :3001)
+        working-directory: benchmarks/bugshop
+        run: |
+          BUGS=all npx next start -p 3000 > /tmp/bugshop-all.log 2>&1 &
+          BUGS=none npx next start -p 3001 > /tmp/bugshop-none.log 2>&1 &
+          npx --yes wait-on -t 60000 http://localhost:3000/api/auth/me http://localhost:3001/api/auth/me
+      - name: Every bug shows up with BUGS=all
+        run: python benchmarks/bugshop/verify_bugs.py --base-url http://localhost:3000 --expect all
+      - name: No bug shows up with BUGS=none (plus clean sweep)
+        run: python benchmarks/bugshop/verify_bugs.py --base-url http://localhost:3001 --expect none
+      - name: Server logs
+        if: failure()
+        run: tail -n 100 /tmp/bugshop-*.log
