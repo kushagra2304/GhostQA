@@ -172,3 +172,24 @@ def test_decider_requires_an_api_key():
 
     with pytest.raises(RuntimeError, match="OPENROUTER_API_KEY"):
         OpenRouterDecider(LLMSettings(model="m", api_key=None, base_url="http://x"))
+
+
+def test_rate_limit_stops_the_run_cleanly(session, tmp_path):
+    import httpx2 as httpx
+    import openai
+
+    class RateLimited(ScriptedDecider):
+        def decide(self, system, user, screenshot):
+            if len(self.calls) >= 2:
+                request = httpx.Request("POST", "http://x/chat/completions")
+                raise openai.RateLimitError(
+                    "free-models-per-day", response=httpx.Response(429, request=request), body=None
+                )
+            return super().decide(system, user, screenshot)
+
+    decider = RateLimited([{"action": "scroll", "text": "down", "reason": "r"}] * 5)
+    log = Explorer(session, decider, Budget(max_steps=10), tmp_path).run()
+    assert log.status == "failed" and log.stop_reason == "llm_rate_limited"
+    assert len(log.steps) == 2
+    saved = json.loads((log.dir / "run.json").read_text(encoding="utf-8"))
+    assert saved["stop_reason"] == "llm_rate_limited"

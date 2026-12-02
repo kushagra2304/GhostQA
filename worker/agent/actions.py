@@ -11,6 +11,28 @@ ActionName = Literal["click", "type", "select", "press", "scroll", "navigate", "
 FLOWS = ["signup", "login", "logout", "search", "browse", "product", "cart", "checkout", "profile", "orders", "other"]
 
 
+KEYS = {
+    "Enter",
+    "Tab",
+    "Escape",
+    "Backspace",
+    "Delete",
+    "Space",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+}
+
+
+def _is_key(text: str) -> bool:
+    return text in KEYS or len(text) == 1
+
+
 class Action(BaseModel):
     """One step. Elements are referred to by their number from the observation."""
 
@@ -35,6 +57,8 @@ class Action(BaseModel):
             raise ValueError(f"'{self.action}' needs element_id")
         if self.action in {"type", "select", "press"} and not self.text:
             raise ValueError(f"'{self.action}' needs text")
+        if self.action == "press" and not _is_key(self.text or ""):
+            raise ValueError(f"'press' needs a key name like Enter, Tab, Escape or ArrowDown, not {self.text!r}")
         if self.action == "navigate" and not self.url:
             raise ValueError("'navigate' needs url")
         if self.flow not in FLOWS:

@@ -93,6 +93,9 @@ class Memory:
             f"Distinct screens seen: {len(self.states)}",
             "Flows completed: " + (", ".join(self.flows_done) or "none yet"),
         ]
+        tried = [f"{flow} ({n} steps)" for flow, n in self.flows_tried.most_common() if flow != "other"]
+        if tried:
+            lines.append("Steps spent per flow so far: " + ", ".join(tried) + ". Prefer flows with few or no steps.")
         tried_here = self.tried.get(state)
         if tried_here:
             lines.append("Already tried on this screen: " + "; ".join(f"{s} (x{n})" for s, n in tried_here.items()))

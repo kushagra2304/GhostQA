@@ -72,7 +72,12 @@ class OpenRouterDecider:
         self.base_url = settings.base_url
         self.max_output_tokens = max_output_tokens
         self.client = instrument(
-            OpenAI(api_key=settings.api_key, base_url=settings.base_url, default_headers={"X-Title": "GhostQA"}),
+            OpenAI(
+                api_key=settings.api_key,
+                base_url=settings.base_url,
+                default_headers={"X-Title": "GhostQA"},
+                max_retries=6,  # free models are rate-limited (429); the SDK backs off and retries
+            ),
             agent="ghostqa-explorer",
         )
         reasoning = os.environ.get("GHOSTQA_REASONING_EFFORT")  # e.g. low; unset = model default

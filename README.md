@@ -3,8 +3,12 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phase 1 of 8: the browser agent core. Phase 0 (repo + BugShop
-> benchmark target) is done. See `GhostQA_Project_Plan.txt`.
+> **Status:** Phases 0-1 of 8 done: the BugShop benchmark target and the
+> browser agent core. Next: bug detection (Phase 2). See `GhostQA_Project_Plan.txt`.
+
+**First live result** (free `nvidia/nemotron-3.5-super-vl:free`, clean BugShop, no help):
+signed up at step 6, added to cart at 8, reached checkout at 10, searched at 22,
+logged in at 50. Cost $0.00, and no action repeated on the same screen.
 
 ## Repository layout
 
@@ -70,7 +74,8 @@ Every run writes `runs/<run-id>/run.json` and one screenshot per step, and is
 traced with [Agent Doctor](https://github.com/kushagra2304/agent-doctor):
 `agent-doctor show last`, `agent-doctor analyze last`.
 
-The model is any OpenRouter model (`--model`, default `google/gemini-3.1-flash-lite`).
+The model is any OpenRouter model (`--model`). Default: the free
+`nvidia/nemotron-3.5-super-vl:free` (vision + JSON output, $0, rate-limited).
 
 ## Benchmark target: BugShop
 

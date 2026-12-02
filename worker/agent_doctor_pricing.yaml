@@ -7,6 +7,7 @@ currency: USD
 unit: per_million_tokens
 
 models:
+  - {match: "*:free", provider: openai, input: 0.0, cached_input: 0.0, output: 0.0, as_of: "2026-12-02"}
   - {match: "google/gemini-3.1-flash-lite*", provider: openai, input: 0.25, cached_input: 0.025, output: 1.50, as_of: "2026-12-02"}
   - {match: "gemini-3.1-flash-lite*",        provider: openai, input: 0.25, cached_input: 0.025, output: 1.50, as_of: "2026-12-02"}
   - {match: "google/gemini-3-flash-preview*", provider: openai, input: 0.50, cached_input: 0.05, output: 3.00, as_of: "2026-12-02"}

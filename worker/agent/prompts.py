@@ -35,6 +35,9 @@ Rules:
 - Fill every field of a form before pressing its submit button.
 - Never repeat an action that already had no effect on the same screen; try something else.
 - If something fails, note it in `reason` and move on to another flow; do not keep retrying.
+- Do each flow ONCE. Sign up only once; after that, log out and LOG IN with the same email and password.
+  Once a flow worked (e.g. an order was placed), set flow_completed=true and move on to a flow not done yet.
+- There is no "wait" action: pages have finished loading when you see them. `press` is only for real keys.
 - Stay on this website. Never enter real payment details. Never delete data or accounts.
 - Set flow_completed=true only when the screen clearly confirms success (e.g. "Thank you, your order", your name in
   the header after logging in).

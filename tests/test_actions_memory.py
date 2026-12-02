@@ -77,3 +77,18 @@ def test_progress_counter_and_flows():
     mem.record(1, s, o, Action(action="back", reason="r", flow="login", flow_completed=True), "ok")
     assert mem.flows_done == ["login"]
     assert "login" in mem.summary(s)
+
+
+def test_press_needs_a_real_key():
+    assert Action(action="press", text="Enter", reason="r").text == "Enter"
+    with pytest.raises(ValidationError):
+        Action(action="press", text="wait 3 seconds", reason="r")
+
+
+def test_memory_reports_steps_per_flow():
+    mem = Memory()
+    o = obs()
+    s = mem.visit(o)
+    for i in range(3):
+        mem.record(i, s, o, Action(action="back", reason="r", flow="checkout"), "ok")
+    assert "checkout (3 steps)" in mem.summary(s)

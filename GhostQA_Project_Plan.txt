@@ -419,6 +419,11 @@ Tasks
   [x] Instrument with Agent Doctor (instrument() + @trace_tool).
   [x] CLI: `ghostqa explore http://localhost:3000 --max-steps 100`
 
+Result (2026-12-02, free nvidia/nemotron-3.5-super-vl:free, clean BugShop):
+  signed up step 6, added to cart 8, reached checkout 10, searched 22,
+  logged in 50; $0.00; no action repeated on one screen. The run ended at
+  step 71 on OpenRouter's free daily cap (50 requests/day without credits).
+
 Definition of done
   - The agent signs up, logs in, searches, adds to cart and reaches checkout on
     BugShop without help, in under 100 steps, under $0.50.
@@ -668,7 +673,7 @@ Demo order (for interviews or video):
 PART 10. PROGRESS TRACKER
 ================================================================================
 Phase 0  Foundations + BugShop            [x] done (Dec 2026)
-Phase 1  Browser agent core               [~] built; live run on BugShop pending
+Phase 1  Browser agent core               [x] done (Dec 2026)
 Phase 2  Bug detection + evidence         [ ] not started
 Phase 3  API, queue, workers, DB          [ ] not started
 Phase 4  Dashboard + live view            [ ] not started
@@ -677,5 +682,5 @@ Phase 6  Security: safety + passive       [ ] not started
 Phase 7  Security: active + Juice Shop    [ ] not started
 Phase 8  Integrations + launch            [ ] not started
 
-Next step: Phase 1.
+Next step: Phase 2.
 ================================================================================

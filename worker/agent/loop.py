@@ -53,6 +53,15 @@ def execute(session: BrowserSession, obs: Observation, action: Action) -> Action
     raise ValueError(f"unknown action {action.action}")
 
 
+def _is_llm_api_error(e: Exception) -> bool:
+    """Errors from the model provider (rate limit, outage, bad key): stop cleanly, keep the log."""
+    try:
+        import openai
+    except ImportError:
+        return False
+    return isinstance(e, openai.APIError)
+
+
 def _event_note(events: list[PageEvent]) -> str:
     if not events:
         return ""
@@ -181,9 +190,14 @@ class Explorer:
             log.status, log.stop_reason = "stopped", "user_stopped"
         except DecisionError as e:
             log.status, log.stop_reason, log.error = "failed", "llm_error", str(e)
-        except Exception as e:  # keep the log of everything so far
-            log.status, log.stop_reason, log.error = "failed", "crash", f"{type(e).__name__}: {e}"
-            raise
+        except Exception as e:
+            if not _is_llm_api_error(e):
+                log.status, log.stop_reason, log.error = "failed", "crash", f"{type(e).__name__}: {e}"
+                raise
+            rate_limited = getattr(e, "status_code", None) == 429
+            log.status = "failed"
+            log.stop_reason = "llm_rate_limited" if rate_limited else "llm_error"
+            log.error = str(e).splitlines()[0][:300]
         finally:
             self._finish()
         return log

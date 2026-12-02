@@ -11,7 +11,9 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(REPO_ROOT / ".env")
 
-DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
+# Free NVIDIA vision model on OpenRouter (costs nothing; rate-limited). Paid alternative:
+# google/gemini-3.1-flash-lite (about $0.15 per 100-step run).
+DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 

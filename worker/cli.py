@@ -54,7 +54,9 @@ def explore(
     url: str = typer.Argument(..., help="Start URL of the app to explore, e.g. http://localhost:3000"),
     max_steps: int = typer.Option(150, help="Stop after this many actions."),
     max_cost: float = typer.Option(0.50, help="Stop before LLM spend passes this many USD."),
-    model: str = typer.Option(None, help="OpenRouter model id (default: GHOSTQA_MODEL or gemini-3.1-flash-lite)."),
+    model: str = typer.Option(
+        None, help="OpenRouter model id (default: GHOSTQA_MODEL or the free nvidia/nemotron-3.5-super-vl:free)."
+    ),
     goal: str = typer.Option(None, help="What to focus on (default: explore the main flows)."),
     headed: bool = typer.Option(False, "--headed", help="Show the browser window."),
     out: Path = typer.Option(REPO_ROOT / "runs", help="Where run logs and screenshots go."),
