@@ -8,7 +8,20 @@ from pydantic import BaseModel, Field, model_validator
 
 ActionName = Literal["click", "type", "select", "press", "scroll", "navigate", "back", "done"]
 
-FLOWS = ["signup", "login", "logout", "search", "browse", "product", "cart", "checkout", "profile", "orders", "other"]
+FLOWS = [
+    "signup",
+    "login",
+    "logout",
+    "search",
+    "browse",
+    "product",
+    "cart",
+    "checkout",
+    "profile",
+    "orders",
+    "validation",
+    "other",
+]
 
 
 KEYS = {

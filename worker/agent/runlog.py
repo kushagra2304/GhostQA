@@ -43,6 +43,8 @@ class StepRecord:
     llm_attempts: int
     repeat_blocked: bool
     duration_ms: int
+    new_findings: list[str] = field(default_factory=list)
+    video_s: float | None = None  # position in the run video
     started_at: str = field(default_factory=now_iso)
 
 
@@ -65,6 +67,9 @@ class RunLog:
     flows_completed: list[str] = field(default_factory=list)
     repeats_blocked: int = 0
     max_repeats_on_one_state: int = 0
+    findings_count: int = 0
+    findings_by_detector: dict = field(default_factory=dict)
+    judge_cost_usd: float = 0.0
     error: str | None = None
 
     @property

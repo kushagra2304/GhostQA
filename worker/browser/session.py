@@ -1,9 +1,9 @@
 """A Playwright browser session the agent drives one action at a time.
 
 Besides acting, it records what the page did (console errors, failed requests,
-blocked off-site navigations) so the detectors in Phase 2 can turn them into
-findings, and it reports whether an action changed anything at all, which is how
-we notice "the page didn't change".
+slow requests, blocked off-site navigations) and what each action changed, so the
+detectors can turn facts into findings. It also offers small read-only probes the
+detectors use: link status checks, broken-image scans and a phone-width render.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
@@ -21,21 +22,29 @@ from worker.browser.elements import Element, PageSummary, extract_elements, sele
 from worker.tracing import trace_tool
 
 VIEWPORT = {"width": 1280, "height": 800}
+MOBILE_VIEWPORT = {"width": 375, "height": 812}
 ACTION_TIMEOUT_MS = 5_000
 NAV_TIMEOUT_MS = 20_000
 SETTLE_TIMEOUT_MS = 8_000  # longest we wait for an action's own requests
+SLOW_REQUEST_MS = 5_000
+QUIET_S = 0.35  # network quiet time that counts as 'the page has settled'
 MIN_ACTION_INTERVAL_S = 0.5  # safety rule R4: human-like pace, at most ~2 actions per second
+MIN_PROBE_INTERVAL_S = 0.5  # same pace for link checks
+TRACKED_TYPES = ("fetch", "xhr", "document")
 
 
 @dataclass
 class PageEvent:
     """Something the page did that a detector may care about."""
 
-    kind: str  # console_error | page_error | http_error | request_failed | blocked_navigation | popup_closed
+    # console_error | page_error | http_error | request_failed | slow_request | blocked_navigation | popup_closed
+    kind: str
     message: str
     url: str  # page URL when it happened
     status: int | None = None
-    request: str | None = None  # "METHOD url" for network events
+    request: str | None = None  # "METHOD path?query" for network events
+    resource_type: str | None = None
+    prefetch: bool = False
     duration_ms: float | None = None
 
 
@@ -58,11 +67,21 @@ class ActionOutcome:
     url_before: str = ""
     url_after: str = ""
     dom_changed: bool = False
-    requests: list[str] = field(default_factory=list)  # same-origin requests the action caused
+    requests: list[str] = field(default_factory=list)  # "METHOD path -> status" for requests the action started
+    messages_after: list[str] = field(default_factory=list)  # alert/status messages on screen afterwards
+    validation_blocked: bool = False  # the browser's own form validation stopped a submit
+    crash_text: str | None = None  # error page / blank page text after the action
+    text_length: int = 0  # visible text on the page after the action
+    duration_ms: int = 0
 
     @property
     def navigated(self) -> bool:
         return self.url_before != self.url_after
+
+    @property
+    def pending(self) -> list[str]:
+        """Requests this action started that were still running when we stopped waiting."""
+        return [r for r in self.requests if r.endswith("-> pending")]
 
     @property
     def no_effect(self) -> bool:
@@ -74,6 +93,8 @@ class ActionOutcome:
             return f"failed: {self.error}"
         if self.navigated:
             return f"navigated to {urlparse(self.url_after).path or '/'}"
+        if self.validation_blocked:
+            return "the browser blocked the form (a field is invalid)"
         if self.dom_changed:
             return "page content changed" + (f" ({len(self.requests)} requests)" if self.requests else "")
         if self.requests:
@@ -89,11 +110,78 @@ _FINGERPRINT_JS = r"""
 }
 """
 
+# After an action: on-screen messages, and signs that the page crashed.
+_AFTER_JS = r"""
+() => {
+  const clean = t => (t || '').replace(/\s+/g, ' ').trim();
+  const messages = [...document.querySelectorAll('[role=alert], [role=status], .error, .toast')]
+    .map(m => clean(m.innerText)).filter(Boolean).slice(0, 5);
+  const text = clean(document.body ? document.body.innerText : '');
+  const crash = new RegExp(['application error', 'unhandled runtime error', 'internal server error',
+    'a client-side exception has occurred', "this page isn.t working", "this page couldn.t load"].join('|'), 'i');
+  let crashText = null;
+  if (crash.test(text)) crashText = text.slice(0, 200);
+  else if (text.length < 5 && document.readyState !== 'loading') crashText = '(blank page)';
+  return {messages, crashText, textLength: text.length};
+}
+"""
+
+_BROKEN_IMAGES_JS = r"""
+() => [...document.images]
+  .filter(i => i.complete && i.naturalWidth === 0 && i.currentSrc && !i.currentSrc.startsWith('data:'))
+  .map(i => ({src: i.currentSrc, alt: i.alt || ''}))
+"""
+
+# Elements that stick out past the right edge of a phone-width viewport.
+_OVERFLOW_JS = r"""
+() => {
+  const vw = document.documentElement.clientWidth;
+  const scrolls = document.documentElement.scrollWidth > vw + 1;
+  if (!scrolls) return {scrolls, vw, offenders: []};
+  const describe = el => {
+    if (el.dataset && el.dataset.testid) return `[data-testid=${el.dataset.testid}]`;
+    if (el.id) return `#${el.id}`;
+    const cls = [...el.classList].slice(0, 3).join('.');
+    return el.tagName.toLowerCase() + (cls ? '.' + cls : '');
+  };
+  const all = [...document.body.querySelectorAll('*')].filter(el => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && (r.right > vw + 1);
+  });
+  const outer = all.filter(el => !all.some(o => o !== el && o.contains(el) && o.getBoundingClientRect().right > vw + 1
+                                               && o.getBoundingClientRect().width > vw));
+  const wide = outer.filter(el => el.getBoundingClientRect().width > vw * 0.6);
+  return {scrolls, vw, offenders: (wide.length ? wide : outer).slice(0, 3).map(el => ({
+    selector: describe(el), width: Math.round(el.getBoundingClientRect().width),
+    text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60)}))};
+}
+"""
+
+_VALIDATION_JS = "el => !!(el.form && !el.form.checkValidity())"
+
+
+def _is_prefetch(request) -> bool:
+    """Speculative requests the browser or framework makes on its own (not user actions)."""
+    try:
+        headers = request.headers
+    except PlaywrightError:
+        return False
+    if headers.get("next-router-prefetch"):
+        return True
+    return any("prefetch" in (headers.get(h) or "").lower() for h in ("purpose", "sec-purpose"))
+
 
 class BrowserSession:
     """One browser, one tab, one origin."""
 
-    def __init__(self, base_url: str, *, headless: bool = True, viewport: dict | None = None):
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        headless: bool = True,
+        viewport: dict | None = None,
+        record_dir: Path | None = None,
+    ):
         parsed = urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError(f"not an http(s) URL: {base_url}")
@@ -101,14 +189,20 @@ class BrowserSession:
         self.origin = f"{parsed.scheme}://{parsed.netloc}"
         self.headless = headless
         self.viewport = viewport or VIEWPORT
+        self.record_dir = record_dir  # when set: video of the run + HAR network log
         self.events: list[PageEvent] = []
+        self.started_at = 0.0
         self._action_requests: dict[object, str] = {}  # requests started by the current action -> label
         self._started: dict[object, float] = {}
         self._last_action = 0.0
+        self._last_probe = 0.0
+        self._last_request_at = 0.0
         self._pw: Playwright | None = None
         self._browser: Browser | None = None
         self._context: BrowserContext | None = None
         self.page: Page | None = None
+        self.video_path: Path | None = None
+        self.har_path: Path | None = None
 
     # --- lifecycle --------------------------------------------------------------
 
@@ -122,24 +216,49 @@ class BrowserSession:
     def start(self) -> None:
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.launch(headless=self.headless)
-        self._context = self._browser.new_context(viewport=self.viewport)
+        options: dict = {"viewport": self.viewport}
+        if self.record_dir:
+            self.record_dir.mkdir(parents=True, exist_ok=True)
+            self.har_path = self.record_dir / "network.har"
+            options.update(
+                record_video_dir=str(self.record_dir / "video"),
+                record_video_size=self.viewport,
+                record_har_path=str(self.har_path),
+                record_har_content="omit",
+            )
+        self._context = self._browser.new_context(**options)
         self._context.set_default_timeout(ACTION_TIMEOUT_MS)
         self._context.set_default_navigation_timeout(NAV_TIMEOUT_MS)
         self._context.route("**/*", self._guard_navigation)
         self.page = self._context.new_page()
+        self.started_at = time.monotonic()
         self._listen(self.page)
         # Registered after our own tab exists, so only extra tabs/popups are closed.
         self._context.on("page", self._on_new_page)
 
     def close(self) -> None:
+        video = None
+        try:
+            video = self.page.video if self.page else None
+        except PlaywrightError:
+            pass
         for closer in (self._context, self._browser):
             try:
                 if closer:
-                    closer.close()
+                    closer.close()  # closing the context writes the video and HAR files
+            except PlaywrightError:
+                pass
+        if video is not None:
+            try:
+                self.video_path = Path(video.path())
             except PlaywrightError:
                 pass
         if self._pw:
             self._pw.stop()
+
+    def elapsed_s(self) -> float:
+        """Seconds since the browser started, i.e. the position in the run video."""
+        return round(time.monotonic() - self.started_at, 1)
 
     # --- event capture ------------------------------------------------------------
 
@@ -175,18 +294,31 @@ class BrowserSession:
         page.on("requestfinished", self._on_finished)
         page.on("requestfailed", self._on_failed)
 
-    def _label(self, request) -> str:
-        p = urlparse(request.url)
-        return f"{request.method} {p.path or '/'}" + (f"?{p.query}" if p.query else "")
+    @staticmethod
+    def label(url: str, method: str = "GET") -> str:
+        p = urlparse(url)
+        return f"{method} {p.path or '/'}" + (f"?{p.query}" if p.query else "")
 
     def _on_request(self, request) -> None:
         self._started[request] = time.monotonic()
-        if self._same_origin(request.url) and request.resource_type in ("fetch", "xhr", "document"):
-            self._action_requests[request] = self._label(request) + " -> pending"
+        if request.resource_type in TRACKED_TYPES and not _is_prefetch(request):
+            self._last_request_at = time.monotonic()
+        if self._same_origin(request.url) and request.resource_type in TRACKED_TYPES and not _is_prefetch(request):
+            self._action_requests[request] = self.label(request.url, request.method) + " -> pending"
 
     def _elapsed(self, request) -> float | None:
         start = self._started.pop(request, None)
         return round((time.monotonic() - start) * 1000) if start is not None else None
+
+    def _net_event(self, kind: str, request, message: str, **extra) -> None:
+        self._record(
+            kind,
+            message,
+            request=self.label(request.url, request.method),
+            resource_type=request.resource_type,
+            prefetch=_is_prefetch(request),
+            **extra,
+        )
 
     def _on_finished(self, request) -> None:
         ms = self._elapsed(request)
@@ -196,20 +328,23 @@ class BrowserSession:
             response = None
         if request in self._action_requests:
             status = response.status if response is not None else "?"
-            self._action_requests[request] = f"{self._label(request)} -> {status}"
-        if response is not None and response.status >= 400 and self._same_origin(request.url):
-            self._record(
+            self._action_requests[request] = f"{self.label(request.url, request.method)} -> {status}"
+        if not self._same_origin(request.url):
+            return
+        if response is not None and response.status >= 400:
+            self._net_event(
                 "http_error",
+                request,
                 f"{request.method} {request.url} -> {response.status}",
                 status=response.status,
-                request=f"{request.method} {request.url}",
                 duration_ms=ms,
             )
-        elif ms is not None and ms >= 5000 and self._same_origin(request.url):
-            self._record(
+        elif ms is not None and ms >= SLOW_REQUEST_MS:
+            self._net_event(
                 "slow_request",
+                request,
                 f"{request.method} {request.url} took {ms} ms",
-                request=f"{request.method} {request.url}",
+                status=response.status if response else None,
                 duration_ms=ms,
             )
 
@@ -217,15 +352,10 @@ class BrowserSession:
         ms = self._elapsed(request)
         failure = request.failure or "failed"
         if request in self._action_requests:
-            self._action_requests[request] = f"{self._label(request)} -> failed"
+            self._action_requests[request] = f"{self.label(request.url, request.method)} -> failed"
         if "blockedbyclient" in failure.lower() or not self._same_origin(request.url):
             return  # our own off-site block, already recorded
-        self._record(
-            "request_failed",
-            f"{request.method} {request.url}: {failure}",
-            request=f"{request.method} {request.url}",
-            duration_ms=ms,
-        )
+        self._net_event("request_failed", request, f"{request.method} {request.url}: {failure}", duration_ms=ms)
 
     def drain_events(self) -> list[PageEvent]:
         events, self.events = self.events, []
@@ -247,13 +377,59 @@ class BrowserSession:
             elements = extract_elements(page)
         except PlaywrightError:  # page mid-navigation or crashed
             summary, elements = PageSummary(), []
-        try:
-            shot = page.screenshot(type="jpeg", quality=55, timeout=10_000)
-        except PlaywrightError:
-            shot = b""
         return Observation(
-            url=page.url, summary=summary, elements=elements, screenshot=shot, fingerprint=self.fingerprint()
+            url=page.url,
+            summary=summary,
+            elements=elements,
+            screenshot=self.screenshot(),
+            fingerprint=self.fingerprint(),
         )
+
+    def screenshot(self) -> bytes:
+        try:
+            return self.page.screenshot(type="jpeg", quality=55, timeout=10_000)
+        except PlaywrightError:
+            return b""
+
+    # --- probes (read-only; used by detectors) ------------------------------------
+
+    def broken_images(self) -> list[dict]:
+        try:
+            return self.page.evaluate(_BROKEN_IMAGES_JS)
+        except PlaywrightError:
+            return []
+
+    def check_link(self, path: str) -> int | None:
+        """HTTP status of a same-site link, using the session's cookies. None if it timed out."""
+        url = self.resolve(path)
+        wait = MIN_PROBE_INTERVAL_S - (time.monotonic() - self._last_probe)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_probe = time.monotonic()
+        try:
+            return self._context.request.get(url, timeout=10_000, max_redirects=5).status
+        except PlaywrightError:
+            return None
+
+    def mobile_check(self, url: str) -> tuple[dict, bytes]:
+        """Render `url` at phone width in a separate tab with the same cookies.
+
+        Returns the overflow report and a screenshot. The main tab is untouched.
+        """
+        ctx = self._browser.new_context(viewport=MOBILE_VIEWPORT, storage_state=self._context.storage_state())
+        ctx.route("**/*", self._guard_navigation)
+        try:
+            page = ctx.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=10_000)
+            try:
+                page.wait_for_load_state("networkidle", timeout=3_000)
+            except PlaywrightTimeout:
+                pass
+            return page.evaluate(_OVERFLOW_JS), page.screenshot(type="jpeg", quality=55, full_page=False)
+        except PlaywrightError:
+            return {"scrolls": False, "offenders": []}, b""
+        finally:
+            ctx.close()
 
     # --- acting -------------------------------------------------------------------
 
@@ -272,17 +448,29 @@ class BrowserSession:
         """
         try:
             self.page.wait_for_load_state("domcontentloaded", timeout=NAV_TIMEOUT_MS)
-            self.page.wait_for_timeout(150)
             deadline = time.monotonic() + SETTLE_TIMEOUT_MS / 1000
-            while time.monotonic() < deadline and any(v.endswith("pending") for v in self._action_requests.values()):
+            # Pages often fetch their data after loading, so wait until nothing is pending AND no
+            # new request has started for QUIET_S (apps that render after a fetch need this).
+            while time.monotonic() < deadline:
                 self.page.wait_for_timeout(50)  # also lets Playwright deliver pending events
+                busy = any(v.endswith("pending") for v in self._action_requests.values())
+                if not busy and time.monotonic() - self._last_request_at >= QUIET_S:
+                    break
         except PlaywrightError:
             pass  # page closed or crashed mid-action; the outcome reports what we saw
 
-    def _perform(self, fn) -> ActionOutcome:
+    def _after(self) -> dict:
+        try:
+            return self.page.evaluate(_AFTER_JS)
+        except PlaywrightError:
+            return {"messages": [], "crashText": None, "textLength": 0}
+
+    def _perform(self, fn, element_id: int | None = None) -> ActionOutcome:
         self._pace()
+        started = time.monotonic()
         before_url, before_fp = self.page.url, self.fingerprint()
         self._action_requests = {}
+        self._last_request_at = time.monotonic()  # give the action time to start requests
         error = None
         try:
             fn()
@@ -291,14 +479,25 @@ class BrowserSession:
         except PlaywrightError as e:
             error = str(e).splitlines()[0][:200]
         self._settle()
-        return ActionOutcome(
+        after = self._after()
+        outcome = ActionOutcome(
             ok=error is None,
             error=error,
             url_before=before_url,
             url_after=self.page.url,
             dom_changed=self.fingerprint() != before_fp,
             requests=list(self._action_requests.values()),
+            messages_after=after["messages"],
+            crash_text=after["crashText"],
+            text_length=after.get("textLength", 0),
+            duration_ms=round((time.monotonic() - started) * 1000),
         )
+        if element_id is not None and outcome.ok and not outcome.navigated and not outcome.requests:
+            try:
+                outcome.validation_blocked = self._locator(element_id).evaluate(_VALIDATION_JS, timeout=1_000)
+            except PlaywrightError:
+                pass
+        return outcome
 
     def _locator(self, element_id: int):
         return self.page.locator(selector_for(element_id)).first
@@ -319,7 +518,7 @@ class BrowserSession:
 
     @trace_tool(name="click")
     def click(self, element_id: int) -> ActionOutcome:
-        return self._perform(lambda: self._locator(element_id).click())
+        return self._perform(lambda: self._locator(element_id).click(), element_id)
 
     @trace_tool(name="type")
     def type_text(self, element_id: int, text: str) -> ActionOutcome:
@@ -332,7 +531,7 @@ class BrowserSession:
     @trace_tool(name="press")
     def press(self, key: str, element_id: int | None = None) -> ActionOutcome:
         if element_id is not None:
-            return self._perform(lambda: self._locator(element_id).press(key))
+            return self._perform(lambda: self._locator(element_id).press(key), element_id if key == "Enter" else None)
         return self._perform(lambda: self.page.keyboard.press(key))
 
     @trace_tool(name="scroll")

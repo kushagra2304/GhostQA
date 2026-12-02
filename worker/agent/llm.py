@@ -159,3 +159,55 @@ class ScriptedDecider:
         self.calls.append(user)
         action = self.actions.pop(0) if self.actions else Action(action="done", reason="script finished")
         return Decision(action, 0.0, 0, 0, 1, self.model)
+
+
+JUDGE_SYSTEM = """\
+You review one form submission in a web app that a QA agent just made. The agent typed only valid, well-formed
+test data, and the app showed an error message. Decide whether the app WRONGLY rejected valid input (a bug), or
+whether the rejection is reasonable behaviour (e.g. "an account with this email already exists", "incorrect
+password", "coupon not valid", a required field left empty). Answer with JSON: {"wrongly_rejected": bool,
+"reason": "<one sentence>"}."""
+
+
+class LLMFormJudge:
+    """Answers one narrow question for the form detector. Shares the decider's client."""
+
+    def __init__(self, decider: OpenRouterDecider):
+        self.client = decider.client
+        self.model = decider.model
+        self.extra_body = decider.extra_body
+        self.cost_usd = 0.0
+        self.calls = 0
+        self._decider = decider
+
+    def is_wrongly_rejected(self, page, fields, button, messages) -> tuple[bool, str]:
+        values = "\n".join(f'- {t.field} ({t.field_type or "text"}): "{t.value}"' for t in fields)
+        user = (
+            f"Page: {page}\nFields typed:\n{values}\nButton pressed: {button}\n"
+            f"Message(s) shown after submitting: {' | '.join(messages)}"
+        )
+        schema = {
+            "type": "object",
+            "properties": {"wrongly_rejected": {"type": "boolean"}, "reason": {"type": "string"}},
+            "required": ["wrongly_rejected", "reason"],
+            "additionalProperties": False,
+        }
+        self.calls += 1
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}],
+                max_tokens=200,
+                temperature=0,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {"name": "verdict", "strict": True, "schema": schema},
+                },
+                extra_body=self.extra_body,
+            )
+            if response.usage:
+                self.cost_usd += self._decider._cost(response.usage)
+            data = json.loads(_strip_fences((response.choices[0].message.content or "").strip()))
+            return bool(data["wrongly_rejected"]), str(data.get("reason", ""))[:300]
+        except Exception as e:  # a judge failure must not lose the run: report nothing (precision first)
+            return False, f"judge unavailable: {type(e).__name__}"

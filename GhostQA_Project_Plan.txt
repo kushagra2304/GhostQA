@@ -441,16 +441,21 @@ PHASE 2 - BUG DETECTION AND EVIDENCE                               (Week 3)
 Goal: turn exploration into findings with proof.
 
 Tasks
-  [ ] Implement QA detectors 1-9 (Part 4.1), one file each, each with tests.
-  [ ] Finding model: type, severity, title, description, evidence step ids,
+  [x] Implement QA detectors 1-9 (Part 4.1), one file each, each with tests.
+  [x] Finding model: type, severity, title, description, evidence step ids,
       repro steps (generated from the step log), files.
-  [ ] Evidence capture: screenshot at the moment of the bug, Playwright video
+  [x] Evidence capture: screenshot at the moment of the bug, Playwright video
       of the run (cut clip around the step), HAR/network log.
-  [ ] De-duplication: the same bug seen 5 times = 1 finding.
-  [ ] LLM "judge" only for form-validation and "does this look broken?" cases;
+  [x] De-duplication: the same bug seen 5 times = 1 finding.
+  [x] LLM "judge" only for form-validation and "does this look broken?" cases;
       everything else is plain code.
-  [ ] benchmarks/score.py: run on BugShop, compare findings to the answer key,
+  [x] benchmarks/score.py: run on BugShop, compare findings to the answer key,
       print recall, precision, false alarms, cost, time.
+
+Result so far (2026-12-02): scripted tour (detectors alone) recall 20/20,
+  precision 100%, 0 false alarms on the clean app. Evidence: full-run video with
+  per-finding offsets (no clip cutting yet), HAR, screenshot per finding.
+  Live-agent benchmark pending (free model daily cap).
 
 Definition of done
   - Recall >= 70% on BugShop with bugs on; <= 2 false alarms with bugs off.
@@ -674,7 +679,7 @@ PART 10. PROGRESS TRACKER
 ================================================================================
 Phase 0  Foundations + BugShop            [x] done (Dec 2026)
 Phase 1  Browser agent core               [x] done (Dec 2026)
-Phase 2  Bug detection + evidence         [ ] not started
+Phase 2  Bug detection + evidence         [~] built; live-agent benchmark pending
 Phase 3  API, queue, workers, DB          [ ] not started
 Phase 4  Dashboard + live view            [ ] not started
 Phase 5  Evals, cost, quality             [ ] not started

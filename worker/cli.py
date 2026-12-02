@@ -47,6 +47,8 @@ def _line(log, step) -> None:
         f"  ${log.llm_cost_usd:.4f}{flags}"
     )
     typer.secho(f"        why: {action.get('reason', '')[:110]}", dim=True)
+    for title in step.new_findings:
+        typer.secho(f"        FOUND: {title}", fg="yellow")
 
 
 @app.command()
@@ -61,12 +63,16 @@ def explore(
     headed: bool = typer.Option(False, "--headed", help="Show the browser window."),
     out: Path = typer.Option(REPO_ROOT / "runs", help="Where run logs and screenshots go."),
     trace: bool = typer.Option(True, help="Record the run with Agent Doctor."),
+    detect: bool = typer.Option(True, help="Run the bug detectors and write findings."),
+    judge: bool = typer.Option(True, help="Let the LLM judge ambiguous form errors (a few extra calls)."),
+    record: bool = typer.Option(True, help="Save a video and a network log (HAR) of the run."),
 ) -> None:
-    """Explore a web app on its own and save a step-by-step run log."""
+    """Explore a web app on its own, detect bugs, and save findings with evidence."""
     from worker import tracing
-    from worker.agent.llm import OpenRouterDecider
+    from worker.agent.llm import LLMFormJudge, OpenRouterDecider
     from worker.agent.loop import DEFAULT_GOAL, Explorer
     from worker.agent.loop import explore as traced_explore
+    from worker.agent.runlog import new_run_id
     from worker.browser.session import BrowserSession
 
     if urlparse(url).scheme not in ("http", "https"):
@@ -84,8 +90,19 @@ def explore(
     typer.secho(
         f"GhostQA exploring {url}  (model {decider.model}, max {max_steps} steps, max ${max_cost:.2f})", bold=True
     )
-    with BrowserSession(url, headless=not headed) as session:
-        explorer = Explorer(session, decider, budget, out, goal=goal or DEFAULT_GOAL, on_step=_line)
+    run_id = new_run_id(url)
+    with BrowserSession(url, headless=not headed, record_dir=out / run_id if record else None) as session:
+        explorer = Explorer(
+            session,
+            decider,
+            budget,
+            out,
+            goal=goal or DEFAULT_GOAL,
+            on_step=_line,
+            run_id=run_id,
+            detect=detect,
+            judge=LLMFormJudge(decider) if (detect and judge) else None,
+        )
         typer.echo(f"Test data: {explorer.data.email} / {explorer.data.password}\n")
         log = traced_explore(url, explorer)
 
@@ -100,6 +117,10 @@ def explore(
         f"  loop guard: {log.repeats_blocked} repeat(s) blocked, "
         f"most times one action ran on one screen: {log.max_repeats_on_one_state}"
     )
+    if detect:
+        by = ", ".join(f"{n} {d}" for d, n in sorted(log.findings_by_detector.items())) or "none"
+        typer.secho(f"  findings: {log.findings_count} ({by})", bold=True)
+        typer.echo(f"  report: {log.dir / 'findings.md'}")
     typer.echo(f"  log: {log.dir / 'run.json'}")
     if tracing.ENABLED and trace:
         typer.echo("  trace: agent-doctor show last   |   agent-doctor analyze last")

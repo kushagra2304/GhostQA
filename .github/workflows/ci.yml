@@ -46,7 +46,7 @@ jobs:
           AGENT_DOCTOR_DISABLED: "1"
 
   bugshop-verify:
-    name: BugShop - every planted bug confirmed in a real browser
+    name: BugShop - planted bugs confirmed, detectors benchmarked
     needs: [bugshop, python]
     runs-on: ubuntu-latest
     steps:
@@ -77,6 +77,14 @@ jobs:
         run: python benchmarks/bugshop/verify_bugs.py --base-url http://localhost:3000 --expect all
       - name: No bug shows up with BUGS=none (plus clean sweep)
         run: python benchmarks/bugshop/verify_bugs.py --base-url http://localhost:3001 --expect none
+      - name: Detectors find the planted bugs (scripted tour, no LLM)
+        run: python benchmarks/score.py --tour --bugs all --url http://localhost:3000 --min-recall 0.95
+        env:
+          AGENT_DOCTOR_DISABLED: "1"
+      - name: Detectors raise no false alarms on the clean app (scripted tour)
+        run: python benchmarks/score.py --tour --bugs none --url http://localhost:3001 --max-false-alarms 0
+        env:
+          AGENT_DOCTOR_DISABLED: "1"
       - name: Server logs
         if: failure()
         run: tail -n 100 /tmp/bugshop-*.log

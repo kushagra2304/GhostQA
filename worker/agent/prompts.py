@@ -38,6 +38,10 @@ Rules:
 - Do each flow ONCE. Sign up only once; after that, log out and LOG IN with the same email and password.
   Once a flow worked (e.g. an order was placed), set flow_completed=true and move on to a flow not done yet.
 - There is no "wait" action: pages have finished loading when you see them. `press` is only for real keys.
+- Validation testing (flow "validation"): ONCE per form, also try one clearly invalid value and submit, to see
+  whether the app rejects it. Examples: an email without "@" such as `abc` (try it on sign up BEFORE creating your
+  real account), a negative quantity such as `-3` in a cart (then press Tab), an empty required field. Also press
+  every button you have not tried yet (e.g. "Apply", "Save", wishlist/favourite buttons) at least once.
 - Stay on this website. Never enter real payment details. Never delete data or accounts.
 - Set flow_completed=true only when the screen clearly confirms success (e.g. "Thank you, your order", your name in
   the header after logging in).

@@ -3,8 +3,9 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0-1 of 8 done: the BugShop benchmark target and the
-> browser agent core. Next: bug detection (Phase 2). See `GhostQA_Project_Plan.txt`.
+> **Status:** Phases 0-1 done, Phase 2 (bug detection) built: detectors score
+> 20/20 on BugShop with a scripted tour; the live-agent benchmark is next.
+> See `GhostQA_Project_Plan.txt`.
 
 **First live result** (free `nvidia/nemotron-3.5-super-vl:free`, clean BugShop, no help):
 signed up at step 6, added to cart at 8, reached checkout at 10, searched at 22,
@@ -76,6 +77,40 @@ traced with [Agent Doctor](https://github.com/kushagra2304/agent-doctor):
 
 The model is any OpenRouter model (`--model`). Default: the free
 `nvidia/nemotron-3.5-super-vl:free` (vision + JSON output, $0, rate-limited).
+
+## Bug detection (Phase 2)
+
+Nine plain-code detectors watch every step (`worker/detectors/`, one file each):
+
+| Detector | Finds |
+|---|---|
+| console_error | uncaught exceptions and `console.error` |
+| failed_request | API calls that return 5xx/404 or fail (expected 401/409 validation replies are not bugs) |
+| broken_link | same-site links that return 4xx/5xx (each checked once, paced, never logout/delete links) |
+| broken_image | images that do not load |
+| dead_button | clicks with no navigation, no page change and no request (form validation blocks excluded) |
+| page_crash | error screens, pages emptied by an exception, pages that never finish loading |
+| form_problem | invalid input saved (`abc` as an email, `-3` as a quantity); valid input rejected (LLM judge) |
+| mobile_layout | pages that scroll sideways at 375px, with the element that does not fit |
+| slow_page | requests or page loads over 5 seconds |
+
+The same bug seen many times becomes one finding. Each finding has a screenshot
+from the moment it happened, its position in the run video, the network log (HAR),
+steps to reproduce generated from the step log, and a fix hint. Output:
+`runs/<id>/findings.json` and `findings.md`.
+
+### Results on BugShop
+
+| Run | Recall (20 planted bugs) | Precision | False alarms (clean app) | Cost |
+|---|---|---|---|---|
+| Scripted tour (perfect exploration, measures the detectors alone) | **20/20 (100%)** | **100%** | **0** | $0 |
+| Live agent, free `nvidia/nemotron-3.5-super-vl:free` | pending (free-tier daily cap) | | | $0 |
+
+```bash
+python benchmarks/score.py --tour --bugs all --url http://localhost:3000      # detectors alone
+python benchmarks/score.py --explore --bugs all --url http://localhost:3000   # the real agent
+python benchmarks/score.py --run runs/<id> --bugs none                        # score a finished run
+```
 
 ## Benchmark target: BugShop
 

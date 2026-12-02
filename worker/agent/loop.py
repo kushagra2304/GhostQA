@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -15,6 +16,8 @@ from worker.agent.prompts import SYSTEM_PROMPT, FakeData, user_message
 from worker.agent.runlog import RunLog, StepRecord, new_run_id, now_iso
 from worker.browser.session import ActionOutcome, BrowserSession, Observation, PageEvent
 from worker.config import Budget
+from worker.detectors import DetectorRunner
+from worker.detectors.forms import FormJudge
 from worker.tracing import trace_run
 
 DEFAULT_GOAL = "Explore this web app like a real user and exercise its main flows end to end."
@@ -93,6 +96,11 @@ class Explorer:
         goal: str = DEFAULT_GOAL,
         data: FakeData | None = None,
         on_step: Callable[[RunLog, StepRecord], None] | None = None,
+        detect: bool = True,
+        judge: FormJudge | None = None,
+        check_links: bool = True,
+        check_mobile: bool = True,
+        run_id: str | None = None,
     ):
         self.session = session
         self.decider = decider
@@ -103,12 +111,19 @@ class Explorer:
         self.on_step = on_step
         self.log = RunLog(
             root=runs_dir,
-            run_id=new_run_id(session.base_url),
+            run_id=run_id or new_run_id(session.base_url),
             target_url=session.base_url,
             model=decider.model,
             max_steps=budget.max_steps,
             max_cost_usd=budget.max_cost_usd,
         )
+        self.judge = judge
+        self.detectors = (
+            DetectorRunner(session, self.log.dir, judge=judge, check_links=check_links, check_mobile=check_mobile)
+            if detect
+            else None
+        )
+        self._new_findings: list[str] = []
 
     def _decide(self, state: str, obs: Observation, step: int, last: str | None, feedback: str | None) -> Decision:
         prompt = user_message(
@@ -140,7 +155,7 @@ class Explorer:
         log.write()
         try:
             self.session.navigate(self.session.base_url)
-            self.session.drain_events()  # initial load events are attached to step 1's observation
+            # Events from the first page load stay queued and are checked with step 1.
             last_outcome: str | None = None
             last_cost = 0.0
             step = 1
@@ -148,6 +163,8 @@ class Explorer:
                 started = time.monotonic()
                 obs = self.session.observe()
                 state = self.memory.visit(obs)
+                if self.detectors:
+                    self._new_findings = [f.title for f in self.detectors.on_observe(step, obs, state)]
                 pending_events = self.session.drain_events()
 
                 decision = self._decide(state, obs, step, last_outcome, None)
@@ -180,6 +197,10 @@ class Explorer:
 
                 outcome = execute(self.session, obs, action)
                 events = pending_events + self.session.drain_events()
+                if self.detectors:
+                    element = obs.element(action.element_id)
+                    new = self.detectors.on_step(step, obs, action, element, outcome, events)
+                    self._new_findings += [f.title for f in new]
                 self.memory.record(step, state, obs, action, outcome.describe())
                 self._record(step, obs, state, action, outcome, events, cost, tin, tout, attempts, blocked, started)
                 last_outcome = outcome.describe() + _event_note(events)
@@ -223,13 +244,22 @@ class Explorer:
             llm_attempts=attempts,
             repeat_blocked=blocked,
             duration_ms=round((time.monotonic() - started) * 1000),
+            new_findings=self._new_findings,
+            video_s=self.session.elapsed_s(),
         )
+        self._new_findings = []
         self.log.add(record)
         if self.on_step:
             self.on_step(self.log, record)
 
     def _finish(self) -> None:
         log, mem = self.log, self.memory
+        if self.detectors:
+            findings = self.detectors.finish(log.steps, self.session.base_url)
+            log.findings_count = len(findings)
+            log.findings_by_detector = dict(Counter(f.detector for f in findings))
+        if self.judge is not None:
+            log.judge_cost_usd = round(getattr(self.judge, "cost_usd", 0.0), 6)
         log.finished_at = now_iso()
         log.pages_visited = sorted(mem.pages)
         log.distinct_states = len(mem.states)
