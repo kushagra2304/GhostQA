@@ -1,4 +1,5 @@
-# Local GhostQA stack: Postgres, Redis, S3 storage and the BugShop target.
+# Local GhostQA stack: API, scan workers, Postgres, Redis, S3 storage and the BugShop target.
+#   Inside the stack the scan target is http://bugshop:3000 (not localhost).
 #   docker compose -f infra/docker-compose.yml up -d              # BugShop clean
 #   BUGS=all docker compose -f infra/docker-compose.yml up -d     # every planted bug on
 #   BUGS=BUG-03,BUG-11 docker compose -f infra/docker-compose.yml up -d
@@ -11,7 +12,7 @@ services:
       POSTGRES_USER: ghostqa
       POSTGRES_PASSWORD: ghostqa
       POSTGRES_DB: ghostqa
-    ports: ["5432:5432"]
+    ports: ["5433:5432"]  # 5433 on the host: a local Postgres often already uses 5432
     volumes: [postgres-data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ghostqa"]
@@ -36,6 +37,34 @@ services:
       RUSTFS_CONSOLE_ENABLE: "true"
     ports: ["9000:9000", "9001:9001"]
     volumes: [storage-data:/data]
+
+  # The GhostQA API (http://localhost:8100/docs). Runs database migrations on start.
+  api:
+    build: {context: .., dockerfile: infra/Dockerfile.python, target: api}
+    environment: &platform-env
+      DATABASE_URL: postgresql+psycopg://ghostqa:ghostqa@postgres:5432/ghostqa
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT: http://storage:9000
+      S3_ACCESS_KEY: ghostqa
+      S3_SECRET_KEY: ghostqa-secret
+      GHOSTQA_SECRET: ${GHOSTQA_SECRET:-dev-only-insecure-secret-change-me-in-production}
+    ports: ["8100:8100"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  # Scan workers. Scale with:  docker compose -f infra/docker-compose.yml up -d --scale worker=3
+  worker:
+    build: {context: .., dockerfile: infra/Dockerfile.python, target: worker}
+    env_file:
+      - {path: ../.env, required: false}  # OPENROUTER_API_KEY, GHOSTQA_MODEL
+    environment:
+      <<: *platform-env
+    shm_size: 1gb  # Chromium needs more shared memory than Docker's 64 MB default
+    deploy:
+      replicas: 2
+    depends_on:
+      api: {condition: service_started}
 
   bugshop:
     build: ../benchmarks/bugshop

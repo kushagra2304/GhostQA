@@ -1,0 +1,22 @@
+# GhostQA API and worker images (one Dockerfile, two targets).
+#   docker build -f infra/Dockerfile.python --target api .
+#   docker build -f infra/Dockerfile.python --target worker .
+FROM python:3.12-slim AS base
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY worker ./worker
+COPY apps/api ./apps/api
+RUN pip install .
+
+FROM base AS api
+EXPOSE 8100
+# Apply database migrations, then serve.
+CMD ["sh", "-c", "cd /app/apps/api && alembic upgrade head && cd /app && uvicorn ghostqa_api.main:app --host 0.0.0.0 --port 8100"]
+
+FROM base AS worker
+# Chromium and its system libraries, matching the installed Playwright version
+# (libatomic1 is needed by Playwright's bundled Node before --with-deps can run).
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*     && python -m playwright install --with-deps chromium
+# One RQ worker per container; each job (scan) runs in its own forked process with its own browser.
+CMD ["sh", "-c", "rq worker ${GHOSTQA_QUEUE:-ghostqa} --url ${REDIS_URL}"]

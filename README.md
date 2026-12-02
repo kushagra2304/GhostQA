@@ -3,8 +3,8 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0-1 done, Phase 2 (bug detection) built: detectors score
-> 20/20 on BugShop with a scripted tour; the live-agent benchmark is next.
+> **Status:** Phases 0, 1 and 3 done; Phase 2 (bug detection) built, with the
+> detectors scoring 20/20 on BugShop and the live-agent benchmark pending.
 > See `GhostQA_Project_Plan.txt`.
 
 **First live result** (free `nvidia/nemotron-3.5-super-vl:free`, clean BugShop, no help):
@@ -15,7 +15,7 @@ logged in at 50. Cost $0.00, and no action repeated on the same screen.
 
 ```
 apps/web/          Next.js dashboard            (Phase 4)
-apps/api/          FastAPI backend               (Phase 3)
+apps/api/          FastAPI backend, DB models, queue, storage (Phase 3)
 worker/            agent, detectors, security    (Phases 1-2, 6-7)
 mcp_server/        MCP tools                     (Phase 8)
 benchmarks/
@@ -44,9 +44,35 @@ pytest
 | Service  | URL |
 |----------|-----|
 | BugShop  | http://localhost:3000 |
-| Postgres | `postgresql://ghostqa:ghostqa@localhost:5432/ghostqa` |
+| Postgres | `postgresql://ghostqa:ghostqa@localhost:5433/ghostqa` |
 | Redis    | `redis://localhost:6379` |
 | Storage  | S3 API http://localhost:9000, console http://localhost:9001, key `ghostqa` / `ghostqa-secret` |
+
+## The platform (Phase 3)
+
+```
+ client ──REST──> FastAPI (:8100) ──> Postgres (users, projects, runs, steps, findings, audit log)
+                     │  enqueue
+                     v
+                  Redis queue (RQ) ──> worker containers (one browser per scan, one forked process per job)
+                     ^                     │  steps, screenshots, video, HAR, findings
+                     └── live events ──────┤  (Redis pub/sub + replay list)
+                                           └──> S3 storage (RustFS locally)
+```
+
+```bash
+docker compose -f infra/docker-compose.yml up -d --build      # API, 2 workers, Postgres, Redis, storage, BugShop
+open http://localhost:8100/docs                               # interactive API docs
+python infra/smoke_test.py                                    # 2 parallel scans + kill-a-worker test
+```
+
+- **Runs** go `queued -> running -> done | failed | stopped`. Every change is one conditional
+  `UPDATE`, so two workers can never claim the same run and a finished run never reopens.
+- **Crash safety:** a worker writes a heartbeat every 10s; if it dies, the API's reaper marks the
+  run failed within ~45-55s (`stop_reason: worker_lost`). `POST /runs/{id}/retry` starts it again.
+- **Stop:** a queued run stops at once; a running run stops after its current step.
+- **Model:** any OpenRouter model, or `"crawler"`, a free no-LLM link crawler (baseline / smoke tests).
+- Inside the stack the target is `http://bugshop:3000`. Postgres is on host port **5433**, the API on **8100**.
 
 ## Explore an app (Phase 1)
 

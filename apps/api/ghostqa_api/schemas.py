@@ -1,0 +1,164 @@
+"""Request and response bodies."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Literal
+from urllib.parse import urlparse
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- auth -------------------------------------------------------------------------
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserOut(ORM):
+    id: uuid.UUID
+    email: str
+    name: str
+    created_at: datetime
+
+
+# --- projects -----------------------------------------------------------------------
+
+
+def _check_url(v: str) -> str:
+    p = urlparse(v)
+    if p.scheme not in ("http", "https") or not p.netloc:
+        raise ValueError("must be an http(s) URL, e.g. https://staging.example.com")
+    return v.rstrip("/")
+
+
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    base_url: str
+
+    _url = field_validator("base_url")(_check_url)
+
+
+class ProjectPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    base_url: str | None = None
+
+    @field_validator("base_url")
+    @classmethod
+    def _url(cls, v: str | None) -> str | None:
+        return _check_url(v) if v else v
+
+
+class ProjectOut(ORM):
+    id: uuid.UUID
+    name: str
+    base_url: str
+    verified: bool
+    created_at: datetime
+
+
+class CredentialIn(BaseModel):
+    label: str = Field(min_length=1, max_length=100, description='e.g. "user A"')
+    username: str = Field(min_length=1, max_length=320)
+    password: str = Field(min_length=1, max_length=500)
+
+
+class CredentialOut(ORM):
+    """Never includes the password."""
+
+    id: uuid.UUID
+    label: str
+    username: str
+    created_at: datetime
+
+
+# --- runs ---------------------------------------------------------------------------
+
+
+class RunIn(BaseModel):
+    mode: Literal["qa", "security"] = "qa"
+    model: str | None = Field(default=None, description='OpenRouter model id, or "crawler" (no LLM, free)')
+    max_steps: int = Field(default=100, ge=1, le=500)
+    max_cost_usd: float = Field(default=0.50, ge=0, le=20)
+
+
+class RunOut(ORM):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    mode: str
+    status: str
+    model: str
+    max_steps: int
+    max_cost_usd: float
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    pages_visited: int
+    steps_taken: int
+    findings_count: int
+    llm_cost_usd: float
+    stop_reason: str | None
+    error: str | None
+    worker_id: str | None
+    heartbeat_at: datetime | None
+    stop_requested: bool
+    retry_of: uuid.UUID | None
+
+
+class StepOut(ORM):
+    index: int
+    action: str
+    target: str | None
+    url: str
+    screenshot_key: str | None
+    llm_reasoning: str | None
+    outcome: str | None
+    duration_ms: int
+
+
+class FindingOut(ORM):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    ref: str
+    type: str
+    category: str
+    severity: str
+    title: str
+    description: str
+    page: str
+    details: dict
+    evidence_step_ids: list
+    evidence_files: list
+    repro_steps: list
+    fix_suggestion: str
+    status: str
+    github_issue_url: str | None
+    created_at: datetime
+
+
+class FindingPatch(BaseModel):
+    status: Literal["open", "dismissed", "filed"]
+    github_issue_url: str | None = None
+
+
+class ArtifactOut(BaseModel):
+    key: str
+    url: str

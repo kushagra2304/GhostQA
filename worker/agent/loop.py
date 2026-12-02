@@ -101,6 +101,7 @@ class Explorer:
         check_links: bool = True,
         check_mobile: bool = True,
         run_id: str | None = None,
+        should_stop: Callable[[], bool] | None = None,
     ):
         self.session = session
         self.decider = decider
@@ -124,6 +125,7 @@ class Explorer:
             else None
         )
         self._new_findings: list[str] = []
+        self.should_stop = should_stop  # e.g. the user pressed Stop in the dashboard
 
     def _decide(self, state: str, obs: Observation, step: int, last: str | None, feedback: str | None) -> Decision:
         prompt = user_message(
@@ -139,7 +141,19 @@ class Explorer:
         )
         return self.decider.decide(SYSTEM_PROMPT, prompt, obs.screenshot)
 
+    def _observe(self, retries: int = 5) -> Observation:
+        """Look at the page; if nothing is interactive yet (slow or cold-starting server), wait and look again."""
+        obs = self.session.observe()
+        for _ in range(retries):
+            if obs.elements:
+                break
+            self.session.page.wait_for_timeout(1000)
+            obs = self.session.observe()
+        return obs
+
     def _stop_reason(self, step: int, last_step_cost: float) -> str | None:
+        if self.should_stop is not None and self.should_stop():
+            return "user_stopped"
         spent = self.log.llm_cost_usd
         # Stop before a step that would likely push us over the cost budget.
         if spent + last_step_cost > self.budget.max_cost_usd:
@@ -161,7 +175,7 @@ class Explorer:
             step = 1
             while (reason := self._stop_reason(step, last_cost)) is None:
                 started = time.monotonic()
-                obs = self.session.observe()
+                obs = self._observe()
                 state = self.memory.visit(obs)
                 if self.detectors:
                     self._new_findings = [f.title for f in self.detectors.on_observe(step, obs, state)]
@@ -206,7 +220,7 @@ class Explorer:
                 last_outcome = outcome.describe() + _event_note(events)
                 last_cost = cost
                 step += 1
-            log.status, log.stop_reason = "done", reason
+            log.status, log.stop_reason = ("stopped" if reason == "user_stopped" else "done"), reason
         except KeyboardInterrupt:
             log.status, log.stop_reason = "stopped", "user_stopped"
         except DecisionError as e:
