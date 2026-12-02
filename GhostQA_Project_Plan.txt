@@ -145,7 +145,8 @@ Jobs and real-time
 Agent worker
   - Playwright (Python) with headless Chromium.
   - LLM: a vision-capable model behind one small wrapper class, so you can
-    switch between Gemini / Claude / GPT. Default to a cheap fast model for
+    switch between Gemini / Claude / GPT. (Chosen: OpenRouter, default model
+    google/gemini-3.1-flash-lite; any OpenRouter model via --model.) Default to a cheap fast model for
     navigation and a stronger model only for judging "is this a bug?".
   - Agent Doctor instrument() around the LLM client and @trace_tool on browser
     actions.
@@ -406,17 +407,17 @@ PHASE 1 - THE BROWSER AGENT CORE                                   (Week 2)
 Goal: a command-line agent that explores BugShop on its own.
 
 Tasks
-  [ ] Playwright wrapper: open page, screenshot, click, type, navigate, go
+  [x] Playwright wrapper: open page, screenshot, click, type, navigate, go
       back, scroll; capture console + network events.
-  [ ] Element extractor: from the accessibility tree / DOM, build a numbered
+  [x] Element extractor: from the accessibility tree / DOM, build a numbered
       list of interactive elements (role, text, label, element id).
-  [ ] LLM wrapper class with one method: decide(observation, memory) ->
+  [x] LLM wrapper class with one method: decide(observation, memory) ->
       action JSON. Validate the JSON with Pydantic; retry once if invalid.
-  [ ] Memory: visited-state hashes, actions tried per state, flows done.
-  [ ] Loop protection + budgets (max_steps, max_cost_usd).
-  [ ] Run log saved as JSON: each step with action, reason, URL, screenshot.
-  [ ] Instrument with Agent Doctor (instrument() + @trace_tool).
-  [ ] CLI: `ghostqa explore http://localhost:3000 --max-steps 100`
+  [x] Memory: visited-state hashes, actions tried per state, flows done.
+  [x] Loop protection + budgets (max_steps, max_cost_usd).
+  [x] Run log saved as JSON: each step with action, reason, URL, screenshot.
+  [x] Instrument with Agent Doctor (instrument() + @trace_tool).
+  [x] CLI: `ghostqa explore http://localhost:3000 --max-steps 100`
 
 Definition of done
   - The agent signs up, logs in, searches, adds to cart and reaches checkout on
@@ -667,7 +668,7 @@ Demo order (for interviews or video):
 PART 10. PROGRESS TRACKER
 ================================================================================
 Phase 0  Foundations + BugShop            [x] done (Dec 2026)
-Phase 1  Browser agent core               [ ] not started
+Phase 1  Browser agent core               [~] built; live run on BugShop pending
 Phase 2  Bug detection + evidence         [ ] not started
 Phase 3  API, queue, workers, DB          [ ] not started
 Phase 4  Dashboard + live view            [ ] not started

@@ -1,0 +1,109 @@
+"""`ghostqa` command line.
+
+ghostqa explore http://localhost:3000 --max-steps 100
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+import typer
+
+from worker.config import REPO_ROOT, Budget, LLMSettings
+
+app = typer.Typer(add_completion=False, help="GhostQA: an AI agent that tests web apps like a real user.")
+
+
+@app.callback()
+def _main() -> None:
+    """GhostQA command line."""
+    # Page text is full of characters (arrows, hearts, accents) that the default
+    # Windows console encoding cannot print.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def _line(log, step) -> None:
+    from urllib.parse import urlparse as _p
+
+    action = step.action
+    what = action["action"]
+    if step.element:
+        what += " " + step.element.split(" -> ")[0][:60]
+    elif action.get("url"):
+        what += f" {action['url']}"
+    elif action.get("text"):
+        what += f" {action['text']}"
+    flags = ""
+    if step.repeat_blocked:
+        flags += " [loop guard]"
+    if step.events:
+        flags += f" [{len(step.events)} page event(s)]"
+    typer.echo(
+        f"{step.index:>4}  {(_p(step.url).path or '/')[:22]:<22} {what[:70]:<70} -> {step.outcome[:40]}"
+        f"  ${log.llm_cost_usd:.4f}{flags}"
+    )
+    typer.secho(f"        why: {action.get('reason', '')[:110]}", dim=True)
+
+
+@app.command()
+def explore(
+    url: str = typer.Argument(..., help="Start URL of the app to explore, e.g. http://localhost:3000"),
+    max_steps: int = typer.Option(150, help="Stop after this many actions."),
+    max_cost: float = typer.Option(0.50, help="Stop before LLM spend passes this many USD."),
+    model: str = typer.Option(None, help="OpenRouter model id (default: GHOSTQA_MODEL or gemini-3.1-flash-lite)."),
+    goal: str = typer.Option(None, help="What to focus on (default: explore the main flows)."),
+    headed: bool = typer.Option(False, "--headed", help="Show the browser window."),
+    out: Path = typer.Option(REPO_ROOT / "runs", help="Where run logs and screenshots go."),
+    trace: bool = typer.Option(True, help="Record the run with Agent Doctor."),
+) -> None:
+    """Explore a web app on its own and save a step-by-step run log."""
+    from worker import tracing
+    from worker.agent.llm import OpenRouterDecider
+    from worker.agent.loop import DEFAULT_GOAL, Explorer
+    from worker.agent.loop import explore as traced_explore
+    from worker.browser.session import BrowserSession
+
+    if urlparse(url).scheme not in ("http", "https"):
+        raise typer.BadParameter("URL must start with http:// or https://")
+    if not trace:
+        tracing.disable()
+
+    try:
+        decider = OpenRouterDecider(LLMSettings.from_env(model))
+    except RuntimeError as e:
+        typer.secho(str(e), fg="red")
+        raise typer.Exit(2) from None
+
+    budget = Budget(max_steps=max_steps, max_cost_usd=max_cost)
+    typer.secho(
+        f"GhostQA exploring {url}  (model {decider.model}, max {max_steps} steps, max ${max_cost:.2f})", bold=True
+    )
+    with BrowserSession(url, headless=not headed) as session:
+        explorer = Explorer(session, decider, budget, out, goal=goal or DEFAULT_GOAL, on_step=_line)
+        typer.echo(f"Test data: {explorer.data.email} / {explorer.data.password}\n")
+        log = traced_explore(url, explorer)
+
+    typer.echo("")
+    typer.secho(f"Run {log.status}: {log.stop_reason}" + (f" ({log.error})" if log.error else ""), bold=True)
+    typer.echo(
+        f"  steps: {len(log.steps)}   LLM cost: ${log.llm_cost_usd:.4f}   pages: {len(log.pages_visited)}   "
+        f"screens: {log.distinct_states}"
+    )
+    typer.echo(f"  flows completed (agent's view): {', '.join(log.flows_completed) or 'none'}")
+    typer.echo(
+        f"  loop guard: {log.repeats_blocked} repeat(s) blocked, "
+        f"most times one action ran on one screen: {log.max_repeats_on_one_state}"
+    )
+    typer.echo(f"  log: {log.dir / 'run.json'}")
+    if tracing.ENABLED and trace:
+        typer.echo("  trace: agent-doctor show last   |   agent-doctor analyze last")
+    if log.status == "failed":
+        raise typer.Exit(1)
+
+
+if __name__ == "__main__":
+    app()

@@ -1,0 +1,42 @@
+"""Settings, read from environment variables (and a .env file in the repo root)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(REPO_ROOT / ".env")
+
+DEFAULT_MODEL = "google/gemini-3.1-flash-lite"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+@dataclass(frozen=True)
+class LLMSettings:
+    model: str
+    api_key: str | None
+    base_url: str
+
+    @classmethod
+    def from_env(cls, model: str | None = None) -> LLMSettings:
+        return cls(
+            model=model or os.environ.get("GHOSTQA_MODEL", DEFAULT_MODEL),
+            api_key=os.environ.get("OPENROUTER_API_KEY"),
+            base_url=os.environ.get("GHOSTQA_LLM_BASE_URL", OPENROUTER_BASE_URL),
+        )
+
+
+@dataclass(frozen=True)
+class Budget:
+    """Hard limits for one run (plan Part 2.4)."""
+
+    max_steps: int = 150
+    max_cost_usd: float = 0.50
+    # Stop when this many steps in a row reach no state we have not seen before.
+    max_steps_without_progress: int = 20
+    # Never repeat the same action on the same page state more than this many times.
+    max_repeats_per_state: int = 2

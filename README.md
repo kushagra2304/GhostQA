@@ -3,8 +3,8 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phase 0 of 8 done: repo foundations and the BugShop benchmark
-> target. The agent itself starts in Phase 1. See `GhostQA_Project_Plan.txt`.
+> **Status:** Phase 1 of 8: the browser agent core. Phase 0 (repo + BugShop
+> benchmark target) is done. See `GhostQA_Project_Plan.txt`.
 
 ## Repository layout
 
@@ -42,6 +42,35 @@ pytest
 | Postgres | `postgresql://ghostqa:ghostqa@localhost:5432/ghostqa` |
 | Redis    | `redis://localhost:6379` |
 | Storage  | S3 API http://localhost:9000, console http://localhost:9001, key `ghostqa` / `ghostqa-secret` |
+
+## Explore an app (Phase 1)
+
+```bash
+pip install -r requirements-dev.txt         # installs the `ghostqa` command
+python -m playwright install chromium
+cp .env.example .env                        # then put your OpenRouter key in .env
+
+ghostqa explore http://localhost:3000 --max-steps 100
+ghostqa explore http://localhost:3000 --headed --max-cost 0.20   # watch the browser
+python benchmarks/bugshop/check_explore.py runs/<run-id>/run.json  # Phase 1 definition of done
+```
+
+Each step, the agent **observes** (screenshot + a numbered list of the page's
+interactive elements), **remembers** (pages and screens seen, actions tried per
+screen), **decides** (the LLM returns one JSON action, validated with Pydantic and
+retried once), **acts** (Playwright, by element number, never raw selectors) and
+**checks** (did the URL, page or network change? console errors? failed requests?).
+
+Guard rails: hard `max_steps` and `max_cost_usd` budgets; the same action on the
+same screen at most twice (then the model is told, then overridden); stop after
+20 steps without a new screen; same-site only (other domains and popups are
+blocked); about 2 actions per second at most; clearly fake test data.
+
+Every run writes `runs/<run-id>/run.json` and one screenshot per step, and is
+traced with [Agent Doctor](https://github.com/kushagra2304/agent-doctor):
+`agent-doctor show last`, `agent-doctor analyze last`.
+
+The model is any OpenRouter model (`--model`, default `google/gemini-3.1-flash-lite`).
 
 ## Benchmark target: BugShop
 

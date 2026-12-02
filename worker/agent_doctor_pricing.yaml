@@ -1,0 +1,13 @@
+# Prices for models GhostQA uses that Agent Doctor's built-in table does not list.
+# Loaded through AGENT_DOCTOR_PRICING (set in worker/tracing.py). USD per 1M tokens.
+# Source: https://openrouter.ai/api/v1/models (checked 2026-12-02)
+
+version: 1
+currency: USD
+unit: per_million_tokens
+
+models:
+  - {match: "google/gemini-3.1-flash-lite*", provider: openai, input: 0.25, cached_input: 0.025, output: 1.50, as_of: "2026-12-02"}
+  - {match: "gemini-3.1-flash-lite*",        provider: openai, input: 0.25, cached_input: 0.025, output: 1.50, as_of: "2026-12-02"}
+  - {match: "google/gemini-3-flash-preview*", provider: openai, input: 0.50, cached_input: 0.05, output: 3.00, as_of: "2026-12-02"}
+  - {match: "google/gemini-3.5-flash*",      provider: openai, input: 1.50, cached_input: 0.15, output: 9.00, as_of: "2026-12-02"}

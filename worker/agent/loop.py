@@ -1,0 +1,240 @@
+"""The explorer loop: OBSERVE -> REMEMBER -> DECIDE -> ACT -> CHECK -> repeat (plan Part 2.4)."""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import asdict
+from pathlib import Path
+
+from worker.agent.actions import Action
+from worker.agent.llm import Decider, Decision, DecisionError
+from worker.agent.memory import Memory, page_key
+from worker.agent.prompts import SYSTEM_PROMPT, FakeData, user_message
+from worker.agent.runlog import RunLog, StepRecord, new_run_id, now_iso
+from worker.browser.session import ActionOutcome, BrowserSession, Observation, PageEvent
+from worker.config import Budget
+from worker.tracing import trace_run
+
+DEFAULT_GOAL = "Explore this web app like a real user and exercise its main flows end to end."
+
+
+def make_fake_data() -> FakeData:
+    tag = uuid.uuid4().hex[:8]
+    return FakeData(name="GhostQA Test User", email=f"ghostqa+{tag}@example.com", password=f"Ghostqa-{tag}!")
+
+
+def execute(session: BrowserSession, obs: Observation, action: Action) -> ActionOutcome:
+    """Carry out one action. Element ids must come from the current observation."""
+    if action.action in ("click", "type", "select") or (action.action == "press" and action.element_id):
+        if obs.element(action.element_id) is None:
+            return ActionOutcome(
+                ok=False,
+                error=f"there is no element [{action.element_id}] on this screen",
+                url_before=obs.url,
+                url_after=obs.url,
+            )
+    match action.action:
+        case "click":
+            return session.click(action.element_id)
+        case "type":
+            return session.type_text(action.element_id, action.text or "")
+        case "select":
+            return session.select(action.element_id, action.text or "")
+        case "press":
+            return session.press(action.text or "Enter", action.element_id)
+        case "scroll":
+            return session.scroll(action.text or "down")
+        case "navigate":
+            return session.navigate(action.url or "/")
+        case "back":
+            return session.back()
+    raise ValueError(f"unknown action {action.action}")
+
+
+def _event_note(events: list[PageEvent]) -> str:
+    if not events:
+        return ""
+    kinds = sorted({e.kind for e in events})
+    return f" [page reported: {', '.join(kinds)}]"
+
+
+def _fallback(memory: Memory, state: str, obs: Observation) -> Action:
+    """When the model keeps choosing an exhausted action, pick something new ourselves."""
+    for e in obs.elements:
+        if e.role == "link" and e.href and e.href.startswith("/") and page_key(e.href) not in memory.pages:
+            candidate = Action(action="click", element_id=e.id, reason=f"loop guard: open unvisited page {e.href}")
+            if memory.allows(state, candidate):
+                return candidate
+    back = Action(action="back", reason="loop guard: the model kept repeating itself")
+    if memory.allows(state, back):
+        return back
+    return Action(action="navigate", url="/", reason="loop guard: return to the start page")
+
+
+class Explorer:
+    def __init__(
+        self,
+        session: BrowserSession,
+        decider: Decider,
+        budget: Budget,
+        runs_dir: Path,
+        *,
+        goal: str = DEFAULT_GOAL,
+        data: FakeData | None = None,
+        on_step: Callable[[RunLog, StepRecord], None] | None = None,
+    ):
+        self.session = session
+        self.decider = decider
+        self.budget = budget
+        self.goal = goal
+        self.data = data or make_fake_data()
+        self.memory = Memory(max_repeats=budget.max_repeats_per_state)
+        self.on_step = on_step
+        self.log = RunLog(
+            root=runs_dir,
+            run_id=new_run_id(session.base_url),
+            target_url=session.base_url,
+            model=decider.model,
+            max_steps=budget.max_steps,
+            max_cost_usd=budget.max_cost_usd,
+        )
+
+    def _decide(self, state: str, obs: Observation, step: int, last: str | None, feedback: str | None) -> Decision:
+        prompt = user_message(
+            goal=self.goal,
+            data=self.data,
+            memory=self.memory,
+            state=state,
+            obs=obs,
+            step=step,
+            max_steps=self.budget.max_steps,
+            last_outcome=last,
+            feedback=feedback,
+        )
+        return self.decider.decide(SYSTEM_PROMPT, prompt, obs.screenshot)
+
+    def _stop_reason(self, step: int, last_step_cost: float) -> str | None:
+        spent = self.log.llm_cost_usd
+        # Stop before a step that would likely push us over the cost budget.
+        if spent + last_step_cost > self.budget.max_cost_usd:
+            return "max_cost"
+        if self.memory.steps_since_new_state >= self.budget.max_steps_without_progress:
+            return "no_progress"
+        if step > self.budget.max_steps:
+            return "max_steps"
+        return None
+
+    def run(self) -> RunLog:
+        log = self.log
+        log.write()
+        try:
+            self.session.navigate(self.session.base_url)
+            self.session.drain_events()  # initial load events are attached to step 1's observation
+            last_outcome: str | None = None
+            last_cost = 0.0
+            step = 1
+            while (reason := self._stop_reason(step, last_cost)) is None:
+                started = time.monotonic()
+                obs = self.session.observe()
+                state = self.memory.visit(obs)
+                pending_events = self.session.drain_events()
+
+                decision = self._decide(state, obs, step, last_outcome, None)
+                cost, tin, tout, attempts = decision.cost_usd, decision.input_tokens, decision.output_tokens, 1
+                action, blocked = decision.action, False
+                if not self.memory.allows(state, action):
+                    blocked = True
+                    self.memory.repeats_blocked += 1
+                    feedback = (
+                        f"You already did `{action.short()}` {self.memory.times_tried(state, action)} times "
+                        "on this screen. Choose a DIFFERENT action."
+                    )
+                    retry = self._decide(state, obs, step, last_outcome, feedback)
+                    cost, tin, tout, attempts = (
+                        cost + retry.cost_usd,
+                        tin + retry.input_tokens,
+                        tout + retry.output_tokens,
+                        2,
+                    )
+                    action = (
+                        retry.action if self.memory.allows(state, retry.action) else _fallback(self.memory, state, obs)
+                    )
+
+                if action.action == "done":
+                    self._record(
+                        step, obs, state, action, None, pending_events, cost, tin, tout, attempts, blocked, started
+                    )
+                    reason = "agent_done"
+                    break
+
+                outcome = execute(self.session, obs, action)
+                events = pending_events + self.session.drain_events()
+                self.memory.record(step, state, obs, action, outcome.describe())
+                self._record(step, obs, state, action, outcome, events, cost, tin, tout, attempts, blocked, started)
+                last_outcome = outcome.describe() + _event_note(events)
+                last_cost = cost
+                step += 1
+            log.status, log.stop_reason = "done", reason
+        except KeyboardInterrupt:
+            log.status, log.stop_reason = "stopped", "user_stopped"
+        except DecisionError as e:
+            log.status, log.stop_reason, log.error = "failed", "llm_error", str(e)
+        except Exception as e:  # keep the log of everything so far
+            log.status, log.stop_reason, log.error = "failed", "crash", f"{type(e).__name__}: {e}"
+            raise
+        finally:
+            self._finish()
+        return log
+
+    def _record(self, step, obs, state, action, outcome, events, cost, tin, tout, attempts, blocked, started):
+        el = obs.element(action.element_id)
+        record = StepRecord(
+            index=step,
+            url=obs.url,
+            state=state,
+            action=action.model_dump(),
+            element=el.describe() if el else None,
+            outcome=outcome.describe() if outcome else "run finished",
+            ok=outcome.ok if outcome else True,
+            navigated=outcome.navigated if outcome else False,
+            dom_changed=outcome.dom_changed if outcome else False,
+            requests=outcome.requests if outcome else [],
+            events=[asdict(e) for e in events],
+            screenshot=self.log.save_screenshot(step, obs.screenshot),
+            llm_cost_usd=round(cost, 6),
+            llm_input_tokens=tin,
+            llm_output_tokens=tout,
+            llm_attempts=attempts,
+            repeat_blocked=blocked,
+            duration_ms=round((time.monotonic() - started) * 1000),
+        )
+        self.log.add(record)
+        if self.on_step:
+            self.on_step(self.log, record)
+
+    def _finish(self) -> None:
+        log, mem = self.log, self.memory
+        log.finished_at = now_iso()
+        log.pages_visited = sorted(mem.pages)
+        log.distinct_states = len(mem.states)
+        log.flows_completed = list(mem.flows_done)
+        log.repeats_blocked = mem.repeats_blocked
+        log.max_repeats_on_one_state = max((n for c in mem.tried.values() for n in c.values()), default=0)
+        log.write()
+
+
+@trace_run(agent="ghostqa-explorer", prompt_version="explore-v1")
+def _traced_run(url: str, explorer: Explorer) -> str:
+    log = explorer.run()
+    return (
+        f"{log.status}: {log.stop_reason}; {len(log.steps)} steps; ${log.llm_cost_usd:.4f}; "
+        f"{len(log.pages_visited)} pages; flows: {', '.join(log.flows_completed) or 'none'}"
+    )
+
+
+def explore(url: str, explorer: Explorer) -> RunLog:
+    """Run the explorer as one Agent Doctor run (the URL is the run's input)."""
+    _traced_run(url, explorer)
+    return explorer.log
