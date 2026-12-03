@@ -21,8 +21,10 @@ from ghostqa_api.deps import (
     own_project,
     own_run,
 )
+from ghostqa_api.files import signed_url
 from ghostqa_api.models import AuditLog, Credential, Finding, Project, Run, Step, User
 from ghostqa_api.queue import enqueue_run
+from ghostqa_api.report import report_markdown
 from ghostqa_api.runs import FINISHED, QUEUED, RUNNING, STOPPED, transition
 from ghostqa_api.schemas import (
     ArtifactOut,
@@ -35,6 +37,7 @@ from ghostqa_api.schemas import (
     ProjectOut,
     ProjectPatch,
     RegisterIn,
+    RunFilesOut,
     RunIn,
     RunOut,
     StepOut,
@@ -241,7 +244,43 @@ def artifact_url(key: str, db: DB, user: CurrentUser, storage: StorageDep):
     if run_id is None:
         raise not_found("Artifact")
     own_run(db, user, run_id)
-    return ArtifactOut(key=key, url=storage.url(key))
+    return ArtifactOut(key=key, url=signed_url(key))
+
+
+@router.get("/runs/{run_id}/files", response_model=RunFilesOut, tags=["runs"])
+def run_files(run_id: uuid.UUID, db: DB, user: CurrentUser, storage: StorageDep):
+    run = own_run(db, user, run_id)
+    prefix = run.artifacts_prefix or f"runs/{run.id}"
+
+    def link(name: str) -> str | None:
+        key = f"{prefix}/{name}"
+        try:
+            storage.head(key)
+        except Exception:
+            return None
+        return signed_url(key)
+
+    return RunFilesOut(
+        video=link("video/run.webm"),
+        network_har=link("network.har"),
+        findings_json=link("findings.json"),
+        findings_md=link("findings.md"),
+        run_json=link("run.json"),
+    )
+
+
+@router.get("/runs/{run_id}/report.md", tags=["runs"])
+def run_report(run_id: uuid.UUID, db: DB, user: CurrentUser):
+    """The report as Markdown, built from the database (so dismissed findings are marked)."""
+    run = own_run(db, user, run_id)
+    findings = db.scalars(select(Finding).where(Finding.run_id == run.id).order_by(Finding.ref)).all()
+    body = report_markdown(run, run.project, findings)
+    name = f"ghostqa-report-{run.project.name.lower().replace(' ', '-')}-{str(run.id)[:8]}.md"
+    return Response(
+        body,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 # --- findings ---------------------------------------------------------------------

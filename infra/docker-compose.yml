@@ -1,4 +1,4 @@
-# Local GhostQA stack: API, scan workers, Postgres, Redis, S3 storage and the BugShop target.
+# Local GhostQA stack: dashboard, API, scan workers, Postgres, Redis, S3 storage and the BugShop target.
 #   Inside the stack the scan target is http://bugshop:3000 (not localhost).
 #   docker compose -f infra/docker-compose.yml up -d              # BugShop clean
 #   BUGS=all docker compose -f infra/docker-compose.yml up -d     # every planted bug on
@@ -65,6 +65,14 @@ services:
       replicas: 2
     depends_on:
       api: {condition: service_started}
+
+  # The dashboard (http://localhost:3200). It talks to the API from your browser.
+  web:
+    build:
+      context: ../apps/web
+      args: {NEXT_PUBLIC_API_URL: "http://localhost:8100"}
+    ports: ["3200:3200"]
+    depends_on: [api]
 
   bugshop:
     build: ../benchmarks/bugshop

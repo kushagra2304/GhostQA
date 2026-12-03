@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator
 
 
 class ORM(BaseModel):
@@ -133,6 +133,13 @@ class StepOut(ORM):
     outcome: str | None
     duration_ms: int
 
+    @computed_field
+    @property
+    def screenshot_url(self) -> str | None:
+        from ghostqa_api.files import signed_url
+
+        return signed_url(self.screenshot_key)
+
 
 class FindingOut(ORM):
     id: uuid.UUID
@@ -153,6 +160,13 @@ class FindingOut(ORM):
     github_issue_url: str | None
     created_at: datetime
 
+    @computed_field
+    @property
+    def evidence_urls(self) -> list[str]:
+        from ghostqa_api.files import signed_url
+
+        return [signed_url(k) for k in self.evidence_files]
+
 
 class FindingPatch(BaseModel):
     status: Literal["open", "dismissed", "filed"]
@@ -162,3 +176,13 @@ class FindingPatch(BaseModel):
 class ArtifactOut(BaseModel):
     key: str
     url: str
+
+
+class RunFilesOut(BaseModel):
+    """Signed links to a finished run's files (None if the file does not exist)."""
+
+    video: str | None
+    network_har: str | None
+    findings_json: str | None
+    findings_md: str | None
+    run_json: str | None

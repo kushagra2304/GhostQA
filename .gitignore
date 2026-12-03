@@ -15,7 +15,8 @@ node_modules/
 !.env.example
 
 # Run artifacts
-runs/
+# Agent run logs, at the repo root only (apps/web/app/runs holds dashboard pages)
+/runs/
 *.har
 
 # OS / editors

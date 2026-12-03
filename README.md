@@ -3,8 +3,14 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0, 1 and 3 done; Phase 2 (bug detection) built, with the
+> **Status:** Phases 0, 1, 3 and 4 done; Phase 2 (bug detection) built, with the
 > detectors scoring 20/20 on BugShop and the live-agent benchmark pending.
+
+| Watching a scan live | The report | One finding |
+|---|---|---|
+| ![Live view](docs/media/05-live-with-findings.png) | ![Report](docs/media/06-report.png) | ![Finding](docs/media/08-finding.png) |
+
+Walkthrough video (sign up to report, ~1.5 min): [docs/media/phase4-walkthrough.webm](docs/media/phase4-walkthrough.webm)
 > See `GhostQA_Project_Plan.txt`.
 
 **First live result** (free `nvidia/nemotron-3.5-super-vl:free`, clean BugShop, no help):
@@ -14,7 +20,7 @@ logged in at 50. Cost $0.00, and no action repeated on the same screen.
 ## Repository layout
 
 ```
-apps/web/          Next.js dashboard            (Phase 4)
+apps/web/          Next.js dashboard and live view (Phase 4)
 apps/api/          FastAPI backend, DB models, queue, storage (Phase 3)
 worker/            agent, detectors, security    (Phases 1-2, 6-7)
 mcp_server/        MCP tools                     (Phase 8)
@@ -47,6 +53,21 @@ pytest
 | Postgres | `postgresql://ghostqa:ghostqa@localhost:5433/ghostqa` |
 | Redis    | `redis://localhost:6379` |
 | Storage  | S3 API http://localhost:9000, console http://localhost:9001, key `ghostqa` / `ghostqa-secret` |
+
+## The dashboard (Phase 4)
+
+`docker compose -f infra/docker-compose.yml up -d --build` and open **http://localhost:3200**.
+Sign up, add a project (the demo shop is `http://bugshop:3000`), start a scan.
+
+- **Live view:** the agent's current screen, step counter, problems as they are found, and every
+  action with the agent's reason. Fed by a WebSocket (`/runs/{id}/live`) that replays recent events
+  and then streams new ones from Redis pub/sub.
+- **Report:** problems by severity with plain-language explanations, filters, dismiss/reopen, the
+  full run video, and every action taken. Export as Markdown or save as PDF (print view).
+- **Finding:** what happened, the screenshot from that moment, a video clip starting just before
+  it, steps to reproduce, how to fix it, and technical details for the developer.
+- Screenshots and video come from object storage through short-lived signed links from the API
+  (with byte ranges so the video can seek).
 
 ## The platform (Phase 3)
 

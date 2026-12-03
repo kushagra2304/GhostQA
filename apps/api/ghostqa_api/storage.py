@@ -15,12 +15,19 @@ from ghostqa_api.config import get_settings
 
 mimetypes.add_type("video/webm", ".webm")
 mimetypes.add_type("application/json", ".har")
+mimetypes.add_type("text/markdown", ".md")
+
+
+def _guess(key: str) -> str:
+    return mimetypes.guess_type(key)[0] or "application/octet-stream"
 
 
 class Storage(Protocol):
     def put_bytes(self, key: str, data: bytes, content_type: str | None = None) -> str: ...
     def put_file(self, key: str, path: Path) -> str: ...
     def get_bytes(self, key: str) -> bytes: ...
+    def get_range(self, key: str, start: int, end: int) -> bytes: ...
+    def head(self, key: str) -> tuple[int, str]: ...  # (size, content type)
     def url(self, key: str, expires_s: int = 3600) -> str: ...
 
 
@@ -61,6 +68,13 @@ class S3Storage:
     def get_bytes(self, key: str) -> bytes:
         return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
 
+    def get_range(self, key: str, start: int, end: int) -> bytes:
+        return self.client.get_object(Bucket=self.bucket, Key=key, Range=f"bytes={start}-{end}")["Body"].read()
+
+    def head(self, key: str) -> tuple[int, str]:
+        meta = self.client.head_object(Bucket=self.bucket, Key=key)
+        return meta["ContentLength"], meta.get("ContentType") or _guess(key)
+
     def url(self, key: str, expires_s: int = 3600) -> str:
         return self.client.generate_presigned_url(
             "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=expires_s
@@ -82,6 +96,12 @@ class MemoryStorage:
 
     def get_bytes(self, key: str) -> bytes:
         return self.objects[key]
+
+    def get_range(self, key: str, start: int, end: int) -> bytes:
+        return self.objects[key][start : end + 1]
+
+    def head(self, key: str) -> tuple[int, str]:
+        return len(self.objects[key]), _guess(key)
 
     def url(self, key: str, expires_s: int = 3600) -> str:
         return f"memory://{key}"

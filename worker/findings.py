@@ -29,8 +29,8 @@ FIX_HINTS = {
     "broken_image": "Fix the image path or upload the missing file; give images a fallback.",
     "dead_button": "Wire the button to its handler, or disable/hide it until it can do something; "
     "show feedback when it is pressed.",
-    "page_crash": "Reproduce with the steps below and check the console/server logs; add an error boundary or a "
-    "timeout so users see a message instead of a blank or endless page.",
+    "page_crash": "Reproduce it with the steps to reproduce and check the console/server logs; add an error "
+    "boundary or a timeout so users see a message instead of a blank or endless page.",
     "form_problem": "Validate input on both client and server, and make error messages match the real problem.",
     "mobile_layout": "Remove fixed widths on the element below (use max-width / responsive classes) so it fits "
     "a 375px screen.",

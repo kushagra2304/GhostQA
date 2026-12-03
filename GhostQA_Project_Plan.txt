@@ -506,16 +506,22 @@ PHASE 4 - THE DASHBOARD AND LIVE VIEW                              (Week 5)
 Goal: the part recruiters see. Make it look and feel like a real product.
 
 Tasks
-  [ ] Next.js app: login, projects list, "New scan" form (URL, mode, test
+  [x] Next.js app: login, projects list, "New scan" form (URL, mode, test
       accounts, budget).
-  [ ] LIVE VIEW page: the agent's current screenshot updating every step, a
+  [x] LIVE VIEW page: the agent's current screenshot updating every step, a
       live log of actions with the agent's reasoning ("Clicking 'Add to cart'
       to test the cart flow"), findings appearing as they're found, Stop
       button. (WebSocket/Socket.IO from FastAPI, fed by Redis pub/sub.)
-  [ ] Report page: summary (pages covered, bugs by severity, cost, time),
+  [x] Report page: summary (pages covered, bugs by severity, cost, time),
       findings list with filters, finding detail with screenshot, video clip,
       repro steps, fix suggestion.
-  [ ] Export report as Markdown/PDF.
+  [x] Export report as Markdown/PDF.
+
+Result (2026-12-03): infra/dashboard_walkthrough.py signs up, adds the demo
+  shop, starts a scan, watches it live, reads the report and opens a finding,
+  with no console errors, against the dashboard running in Docker. Recording:
+  docs/media/phase4-walkthrough.webm. PDF export = browser print view.
+  Auth is the API's JWT in the browser (no NextAuth yet).
 
 Definition of done
   - A non-technical person can start a scan, watch it live, and understand the
@@ -687,11 +693,11 @@ Phase 0  Foundations + BugShop            [x] done (Dec 2026)
 Phase 1  Browser agent core               [x] done (Dec 2026)
 Phase 2  Bug detection + evidence         [~] built; live-agent benchmark pending
 Phase 3  API, queue, workers, DB          [x] done (Dec 2026)
-Phase 4  Dashboard + live view            [ ] not started
+Phase 4  Dashboard + live view            [x] done (Dec 2026)
 Phase 5  Evals, cost, quality             [ ] not started
 Phase 6  Security: safety + passive       [ ] not started
 Phase 7  Security: active + Juice Shop    [ ] not started
 Phase 8  Integrations + launch            [ ] not started
 
-Next step: Phase 4 (and the Phase 2 live-agent benchmark when quota allows).
+Next step: Phase 5 (and the Phase 2 live-agent benchmark when quota allows).
 ================================================================================

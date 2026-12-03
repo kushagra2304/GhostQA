@@ -6,11 +6,14 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from ghostqa_api import events
 from ghostqa_api.config import get_settings
 from ghostqa_api.db import get_engine, session_factory
+from ghostqa_api.files import router as files_router
+from ghostqa_api.live import router as live_router
 from ghostqa_api.queue import get_redis
 from ghostqa_api.routes import router
 from ghostqa_api.runs import FAILED, Reaper
@@ -38,7 +41,16 @@ app = FastAPI(
     description="Start scans, follow them live, and read findings.",
     lifespan=lifespan,
 )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in os.environ.get("GHOSTQA_CORS_ORIGINS", "http://localhost:3200").split(",")],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 app.include_router(router)
+app.include_router(files_router)
+app.include_router(live_router)
 
 
 @app.get("/health", tags=["meta"])

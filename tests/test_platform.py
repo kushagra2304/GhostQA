@@ -9,22 +9,15 @@ import time
 import uuid
 from datetime import timedelta
 
-import fakeredis
 import pytest
-from fastapi.testclient import TestClient
-from rq import Queue
 from sqlalchemy import select
 
 os.environ.setdefault("GHOSTQA_DISABLE_REAPER", "1")
 
+from conftest import make_project, signup  # noqa: E402
+
 from ghostqa_api import events  # noqa: E402
-from ghostqa_api.db import (
-    get_db,  # noqa: E402
-    session_factory,  # noqa: E402
-)
-from ghostqa_api.deps import queue_dep, redis_dep, storage_dep  # noqa: E402
-from ghostqa_api.main import app  # noqa: E402
-from ghostqa_api.models import AuditLog, Base, Credential, Finding, Run, Step  # noqa: E402
+from ghostqa_api.models import AuditLog, Credential, Finding, Run, Step  # noqa: E402
 from ghostqa_api.runs import (  # noqa: E402
     DONE,
     FAILED,
@@ -39,51 +32,6 @@ from ghostqa_api.runs import (  # noqa: E402
     transition,
 )
 from ghostqa_api.security import decrypt_secret  # noqa: E402
-from ghostqa_api.storage import MemoryStorage  # noqa: E402
-
-
-@pytest.fixture
-def env(tmp_path):
-    url = f"sqlite:///{tmp_path / 'ghostqa.db'}"
-    sessions = session_factory(url)
-    Base.metadata.create_all(sessions.kw["bind"])
-    redis = fakeredis.FakeRedis()
-    queue = Queue("ghostqa", connection=redis)
-    storage = MemoryStorage()
-
-    def db_override():
-        db = sessions()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides.update(
-        {
-            get_db: db_override,
-            redis_dep: lambda: redis,
-            queue_dep: lambda: queue,
-            storage_dep: lambda: storage,
-        }
-    )
-    with TestClient(app) as client:
-        yield type(
-            "Env", (), {"client": client, "sessions": sessions, "redis": redis, "queue": queue, "storage": storage}
-        )
-    app.dependency_overrides.clear()
-
-
-def signup(client, email="a@example.com"):
-    r = client.post("/auth/register", json={"email": email, "name": "A", "password": "password123"})
-    assert r.status_code == 201, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
-def make_project(client, auth, url="http://shop.test"):
-    r = client.post("/projects", json={"name": "Shop", "base_url": url}, headers=auth)
-    assert r.status_code == 201, r.text
-    return r.json()
-
 
 # --- auth and ownership ------------------------------------------------------------
 
