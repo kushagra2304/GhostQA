@@ -56,6 +56,7 @@ class RunLog:
     model: str
     max_steps: int
     max_cost_usd: float
+    security: bool = False  # security mode (passive checks) was on
     started_at: str = field(default_factory=now_iso)
     finished_at: str | None = None
     status: str = "running"  # running | done | failed | stopped

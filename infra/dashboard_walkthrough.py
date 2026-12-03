@@ -27,6 +27,7 @@ def main() -> int:
     parser.add_argument("--model", default="crawler")
     parser.add_argument("--steps", type=int, default=20)
     parser.add_argument("--headed", action="store_true")
+    parser.add_argument("--security", action="store_true", help="also run security mode and check verification")
     args = parser.parse_args()
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -61,14 +62,29 @@ def main() -> int:
 
         print("2. Add the demo shop")
         expect(page.get_by_role("heading", name="Your projects")).to_be_visible()
+        if args.security:
+            print("   (first: a public site, which must be verified before security checks)")
+            page.get_by_label("Name", exact=True).fill("My public shop")
+            page.get_by_label("Address (URL)").fill("https://shop.example.com")
+            page.get_by_role("button", name="Add project").click()
+            page.get_by_role("link", name="My public shop").click()
+            expect(page.get_by_text("Option A: DNS record")).to_be_visible()
+            expect(page.get_by_role("radio", name="Bugs + security checks")).to_be_disabled()
+            time.sleep(1)
+            shot(page, "verification-required")
+            page.get_by_role("link", name="Projects").click()
+            page.get_by_role("button", name="New project").click()
         page.get_by_role("button", name="http://bugshop:3000").click()
         shot(page, "new-project")
         page.get_by_role("button", name="Add project").click()
         page.get_by_role("link", name="BugShop demo").click()
 
         print("3. Start a scan")
-        expect(page.get_by_text("Start a scan")).to_be_visible()
+        expect(page.get_by_role("heading", name="BugShop demo")).to_be_visible()
         page.get_by_label("Explorer").select_option(args.model)
+        if args.security:
+            page.get_by_role("radio", name="Bugs + security checks").check()
+            page.get_by_label("I own this site or have written permission from its owner to test it.").check()
         page.get_by_label("Stop after this many actions").fill(str(args.steps))
         shot(page, "project")
         page.get_by_role("button", name="Start scan").click()
@@ -98,6 +114,8 @@ def main() -> int:
 
         print("6. Open the most serious problem")
         first = page.locator("ul.divide-y li a").first
+        if args.security:
+            first = page.locator("ul.divide-y li", has_text="Security").locator("a").first
         title = first.inner_text()
         first.click()
         expect(page.get_by_text("Steps to reproduce", exact=True)).to_be_visible()

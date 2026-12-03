@@ -19,6 +19,7 @@ from worker.browser.session import ActionOutcome, BrowserSession, Observation, P
 from worker.config import Budget
 from worker.detectors import DetectorRunner
 from worker.detectors.forms import FormJudge
+from worker.security import SecurityScanner
 from worker.tracing import trace_run
 
 DEFAULT_GOAL = "Explore this web app like a real user and exercise its main flows end to end."
@@ -107,6 +108,7 @@ class Explorer:
         should_stop: Callable[[], bool] | None = None,
         config: AgentConfig | None = None,
         on_decide: Callable[[int, Observation, str, Memory, str | None], None] | None = None,
+        security: bool = False,
     ):
         self.session = session
         self.decider = decider
@@ -124,8 +126,16 @@ class Explorer:
             max_cost_usd=budget.max_cost_usd,
         )
         self.judge = judge
+        self.log.security = security
         self.detectors = (
-            DetectorRunner(session, self.log.dir, judge=judge, check_links=check_links, check_mobile=check_mobile)
+            DetectorRunner(
+                session,
+                self.log.dir,
+                judge=judge,
+                check_links=check_links,
+                check_mobile=check_mobile,
+                security=SecurityScanner(session) if security else None,
+            )
             if detect
             else None
         )
@@ -164,6 +174,8 @@ class Explorer:
     def _stop_reason(self, step: int, last_step_cost: float) -> str | None:
         if self.should_stop is not None and self.should_stop():
             return "user_stopped"
+        if self.session.request_cap_reached:
+            return "request_cap"
         spent = self.log.llm_cost_usd
         # Stop before a step that would likely push us over the cost budget.
         if spent + last_step_cost > self.budget.max_cost_usd:

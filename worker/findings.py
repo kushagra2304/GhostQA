@@ -65,6 +65,9 @@ class Finding(BaseModel):
     repro_steps: list[str] = Field(default_factory=list)
     fix_suggestion: str = ""
     judged_by: str | None = None  # model that confirmed it, for LLM-judged findings
+    # Security findings: why it matters, and the fix per stack (nextjs, express, django_fastapi, nginx)
+    why: str = ""
+    fixes: dict[str, str] = Field(default_factory=dict)
 
     def key(self) -> str:
         """Same key = same bug. Five console errors from one cause become one finding."""
@@ -80,7 +83,7 @@ class Finding(BaseModel):
             "form_problem": (template(self.page), self.element, self.title),
             "mobile_layout": (template(self.page),),
             "slow_page": (template_request(self.request) or template(self.page),),
-        }[self.detector]
+        }.get(self.detector, (self.element or template(self.page),))  # security: one per subject
         return self.detector + "|" + "|".join(str(p) for p in parts)
 
 

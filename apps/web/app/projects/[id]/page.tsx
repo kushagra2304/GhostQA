@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Play, Trash2 } from "lucide-react";
+import { BadgeCheck, KeyRound, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { RequireAuth } from "@/components/auth";
 import { ErrorNote, PageTitle, StatusBadge } from "@/components/shell";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, type Credential, type Project, type Run } from "@/lib/api";
+import { api, type Credential, type Project, type Run, type Verification } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { duration, money, MODELS, timeAgo } from "@/lib/labels";
 
 export default function ProjectPage() {
@@ -57,8 +58,11 @@ function ProjectView() {
         }
       />
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <NewScan projectId={project.id} />
-        <TestAccounts projectId={project.id} />
+        <NewScan project={project} />
+        <div className="space-y-6">
+          <SecurityAccess project={project} onChange={load} />
+          <TestAccounts projectId={project.id} />
+        </div>
       </div>
       <Card className="mt-6">
         <CardHeader>
@@ -110,8 +114,11 @@ function ProjectView() {
   );
 }
 
-function NewScan({ projectId }: { projectId: string }) {
+function NewScan({ project }: { project: Project }) {
+  const projectId = project.id;
   const router = useRouter();
+  const [mode, setMode] = useState<"qa" | "security">("qa");
+  const [terms, setTerms] = useState(false);
   const [model, setModel] = useState(MODELS[0].value);
   const [maxSteps, setMaxSteps] = useState(100);
   const [maxCost, setMaxCost] = useState(0.5);
@@ -126,7 +133,7 @@ function NewScan({ projectId }: { projectId: string }) {
     try {
       const run = await api<Run>(`/projects/${projectId}/runs`, {
         method: "POST",
-        json: { mode: "qa", model, max_steps: maxSteps, max_cost_usd: maxCost },
+        json: { mode, accept_terms: terms, model, max_steps: maxSteps, max_cost_usd: maxCost },
       });
       router.push(`/runs/${run.id}`);
     } catch (err) {
@@ -146,19 +153,36 @@ function NewScan({ projectId }: { projectId: string }) {
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">What to check</legend>
             <label className="flex items-start gap-3 rounded-lg border p-3">
-              <input type="radio" name="mode" defaultChecked className="mt-1" />
+              <input type="radio" name="mode" checked={mode === "qa"} onChange={() => setMode("qa")} className="mt-1" />
               <span>
                 <span className="block text-sm font-medium">Bugs (QA mode)</span>
                 <span className="text-sm text-muted-foreground">Broken pages, links, buttons, forms, phone layout, slow pages.</span>
               </span>
             </label>
-            <label className="flex items-start gap-3 rounded-lg border p-3 opacity-60">
-              <input type="radio" name="mode" disabled className="mt-1" />
+            <label className={cn("flex items-start gap-3 rounded-lg border p-3", !project.security_allowed && "opacity-60")}>
+              <input
+                type="radio"
+                name="mode"
+                disabled={!project.security_allowed}
+                checked={mode === "security"}
+                onChange={() => setMode("security")}
+                className="mt-1"
+              />
               <span>
-                <span className="block text-sm font-medium">Security (coming soon)</span>
-                <span className="text-sm text-muted-foreground">Needs proof that you own the site first.</span>
+                <span className="block text-sm font-medium">Bugs + security checks</span>
+                <span className="text-sm text-muted-foreground">
+                  {project.security_allowed
+                    ? "Also checks security headers, cookies, exposed secret keys, outdated libraries and unencrypted forms. Read-only: it never attacks the site."
+                    : "Verify that you own this site first (see Security checks)."}
+                </span>
               </span>
             </label>
+            {mode === "security" && (
+              <label className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                <input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
+                <span>I own this site or have written permission from its owner to test it.</span>
+              </label>
+            )}
           </fieldset>
           <div className="space-y-1.5">
             <Label htmlFor="model">Explorer</Label>
@@ -258,6 +282,79 @@ function TestAccounts({ projectId }: { projectId: string }) {
             Add test account
           </Button>
         </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SecurityAccess({ project, onChange }: { project: Project; onChange: () => void }) {
+  const [info, setInfo] = useState<Verification | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<Verification>(`/projects/${project.id}/verification`).then(setInfo, (err) => setError(err.message));
+  }, [project.id, project.base_url]);
+
+  async function verify(method: "dns" | "file") {
+    setBusy(method);
+    setError(null);
+    try {
+      setInfo(await api<Verification>(`/projects/${project.id}/verify`, { method: "POST", json: { method } }));
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ShieldCheck className="size-4" aria-hidden /> Security checks
+        </CardTitle>
+        <CardDescription>GhostQA only runs security checks on sites you have proven you own.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {!info ? (
+          <p className="text-muted-foreground">Loading…</p>
+        ) : info.local_target ? (
+          <p className="flex items-start gap-2">
+            <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+            This is a local or private-network address (your own machine), so no verification is needed.
+          </p>
+        ) : info.verified ? (
+          <p className="flex items-start gap-2">
+            <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+            Ownership verified{info.verified_at ? ` on ${new Date(info.verified_at).toLocaleDateString()}` : ""}.
+          </p>
+        ) : (
+          <>
+            <p>Prove you own this site in one of two ways, then press Verify:</p>
+            <div className="space-y-1">
+              <p className="font-medium">Option A: DNS record</p>
+              <p className="text-muted-foreground">
+                Add a <span className="font-mono">TXT</span> record on <span className="font-mono">{info.dns_name}</span> with value:
+              </p>
+              <code className="block break-all rounded bg-muted px-2 py-1 text-xs">{info.dns_value}</code>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => verify("dns")}>
+                {busy === "dns" ? "Checking…" : "Verify DNS record"}
+              </Button>
+            </div>
+            <div className="space-y-1">
+              <p className="font-medium">Option B: a file on your site</p>
+              <p className="text-muted-foreground">Publish this file, containing only the text below:</p>
+              <code className="block break-all rounded bg-muted px-2 py-1 text-xs">{info.file_url}</code>
+              <code className="block break-all rounded bg-muted px-2 py-1 text-xs">{info.file_content}</code>
+              <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => verify("file")}>
+                {busy === "file" ? "Checking…" : "Verify file"}
+              </Button>
+            </div>
+          </>
+        )}
+        <ErrorNote error={error} />
       </CardContent>
     </Card>
   );

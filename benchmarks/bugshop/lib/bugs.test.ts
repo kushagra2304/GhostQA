@@ -2,10 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BUGS, parseBugs } from "./bugs.ts";
 
-test("there are exactly 20 bugs with unique ids and keys", () => {
-  assert.equal(BUGS.length, 20);
-  assert.equal(new Set(BUGS.map((b) => b.id)).size, 20);
-  assert.equal(new Set(BUGS.map((b) => b.key)).size, 20);
+test("20 QA bugs and 7 security issues, unique ids and keys", () => {
+  assert.equal(BUGS.filter((b) => b.id.startsWith("BUG-")).length, 20);
+  assert.equal(BUGS.filter((b) => b.id.startsWith("SEC-")).length, 7);
+  assert.equal(new Set(BUGS.map((b) => b.id)).size, BUGS.length);
+  assert.equal(new Set(BUGS.map((b) => b.key)).size, BUGS.length);
 });
 
 test("unset or 'none' turns every bug off", () => {

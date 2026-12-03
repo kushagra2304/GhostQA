@@ -25,7 +25,7 @@ from ghostqa_api.files import signed_url
 from ghostqa_api.models import AuditLog, Credential, Finding, Project, Run, Step, User
 from ghostqa_api.queue import enqueue_run
 from ghostqa_api.report import report_markdown
-from ghostqa_api.runs import FINISHED, QUEUED, RUNNING, STOPPED, transition
+from ghostqa_api.runs import FINISHED, QUEUED, RUNNING, STOPPED, now, transition
 from ghostqa_api.schemas import (
     ArtifactOut,
     CredentialIn,
@@ -43,8 +43,12 @@ from ghostqa_api.schemas import (
     StepOut,
     TokenOut,
     UserOut,
+    VerificationOut,
+    VerifyIn,
 )
 from ghostqa_api.security import create_token, encrypt_secret, hash_password, verify_password
+from ghostqa_api.verification import check_dns, check_file, instructions, new_token, security_allowed
+from worker.security.targets import is_local_target
 
 router = APIRouter()
 
@@ -122,6 +126,62 @@ def delete_project(project_id: uuid.UUID, db: DB, user: CurrentUser):
     return Response(status_code=204)
 
 
+# --- ownership verification (safety rule R1) ---------------------------------------
+
+
+def _verification(project: Project) -> VerificationOut:
+    local = is_local_target(project.base_url)
+    info = instructions(project.base_url, project.verification_token) if project.verification_token else None
+    return VerificationOut(
+        verified=project.verified,
+        verified_at=project.verified_at,
+        local_target=local,
+        security_allowed=security_allowed(project.base_url, project.verified),
+        dns_name=info.dns_name if info else None,
+        dns_value=info.dns_value if info else None,
+        file_url=info.file_url if info else None,
+        file_content=info.file_content if info else None,
+    )
+
+
+@router.get("/projects/{project_id}/verification", response_model=VerificationOut, tags=["projects"])
+def get_verification(project_id: uuid.UUID, db: DB, user: CurrentUser):
+    """How to prove ownership. Creates the project's token the first time."""
+    project = own_project(db, user, project_id)
+    if not project.verification_token and not is_local_target(project.base_url):
+        project.verification_token = new_token()
+        db.commit()
+    return _verification(project)
+
+
+@router.post("/projects/{project_id}/verify", response_model=VerificationOut, tags=["projects"])
+def verify_project(project_id: uuid.UUID, body: VerifyIn, db: DB, user: CurrentUser):
+    project = own_project(db, user, project_id)
+    if is_local_target(project.base_url):
+        return _verification(project)  # nothing to prove for your own machine
+    if not project.verification_token:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Get the verification instructions first")
+    info = instructions(project.base_url, project.verification_token)
+    if body.method == "dns":
+        ok, detail = check_dns(info.host, project.verification_token)
+    else:
+        ok, detail = check_file(info.file_url, project.verification_token)
+    db.add(
+        AuditLog(
+            user_id=user.id,
+            project_id=project.id,
+            action=f"verify_{body.method}_{'ok' if ok else 'failed'}",
+            target_url=project.base_url,
+        )
+    )
+    if ok:
+        project.verified, project.verified_at = True, now()
+    db.commit()
+    if not ok:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Not verified yet: {detail}")
+    return _verification(project)
+
+
 # --- test accounts ----------------------------------------------------------------
 
 
@@ -160,8 +220,19 @@ def delete_credential(project_id: uuid.UUID, credential_id: uuid.UUID, db: DB, u
 
 def _start(db, queue, redis, user: User, project: Project, body: RunIn, retry_of: uuid.UUID | None = None) -> Run:
     if body.mode == "security":
-        # Security mode (Phase 6) will require ownership verification; until then it does not exist.
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Security mode is not available yet")
+        # Safety rule R1: only on sites the user has proven they own (local targets are exempt).
+        if not security_allowed(project.base_url, project.verified):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Security scans need proof that you own this site. Verify the domain first "
+                "(DNS TXT record or .well-known file).",
+            )
+        # Safety rule R8: the user confirms the terms of use for every security scan.
+        if not body.accept_terms:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Confirm that you own this site or have written permission to test it.",
+            )
     run = Run(
         project_id=project.id,
         mode=body.mode,
@@ -172,7 +243,12 @@ def _start(db, queue, redis, user: User, project: Project, body: RunIn, retry_of
     )
     db.add(run)
     db.add(
-        AuditLog(user_id=user.id, project_id=project.id, action=f"start_{body.mode}_scan", target_url=project.base_url)
+        AuditLog(
+            user_id=user.id,
+            project_id=project.id,
+            action=f"start_{body.mode}_scan" + ("_terms_accepted" if body.mode == "security" else ""),
+            target_url=project.base_url,
+        )
     )
     db.commit()
     enqueue_run(queue, run.id)

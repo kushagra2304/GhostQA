@@ -1,6 +1,6 @@
 // Bug-flag registry for BugShop.
 //
-// Every planted bug has a stable id (BUG-01..BUG-20) and a key. Bugs are
+// Every planted bug has a stable id (BUG-01..BUG-20, SEC-01..SEC-07) and a key. Bugs are
 // switched on with the BUGS environment variable, read at request time:
 //
 //   BUGS=none                      -> clean app (default)
@@ -33,6 +33,14 @@ export const BUGS = [
   { id: "BUG-18", key: "checkout_mobile_overflow" },
   { id: "BUG-19", key: "products_mobile_overflow" },
   { id: "BUG-20", key: "search_slow" },
+  // Planted security issues (Phase 6, found by GhostQA's security mode).
+  { id: "SEC-01", key: "missing_csp" },
+  { id: "SEC-02", key: "missing_frame_protection" },
+  { id: "SEC-03", key: "missing_nosniff" },
+  { id: "SEC-04", key: "session_cookie_js_readable" },
+  { id: "SEC-05", key: "leaked_secret_js" },
+  { id: "SEC-06", key: "vulnerable_jquery" },
+  { id: "SEC-07", key: "insecure_form" },
 ] as const;
 
 export type BugKey = (typeof BUGS)[number]["key"];

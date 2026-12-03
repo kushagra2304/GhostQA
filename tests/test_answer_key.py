@@ -51,16 +51,29 @@ def test_all_nine_detectors_are_covered(bugs):
     assert {b["detector"] for b in bugs} == DETECTORS
 
 
-def test_answer_key_matches_app_registry(bugs):
+@pytest.fixture(scope="module")
+def security_bugs() -> list[dict]:
+    return yaml.safe_load((BUGSHOP / "answer_key.yaml").read_text(encoding="utf-8"))["security_bugs"]
+
+
+def test_answer_key_matches_app_registry(bugs, security_bugs):
     source = (BUGSHOP / "lib" / "bugs.ts").read_text(encoding="utf-8")
-    registry = dict(re.findall(r'\{ id: "(BUG-\d\d)", key: "(\w+)" \}', source))
-    assert registry == {b["id"]: b["key"] for b in bugs}
+    registry = dict(re.findall(r'\{ id: "((?:BUG|SEC)-\d\d)", key: "(\w+)" \}', source))
+    assert registry == {b["id"]: b["key"] for b in bugs + security_bugs}
+
+
+def test_security_bugs_are_well_formed(security_bugs):
+    assert [b["id"] for b in security_bugs] == [f"SEC-{i:02d}" for i in range(1, 8)]
+    for bug in security_bugs:
+        assert {"id", "key", "check", "type", "severity", "signal", "match"} <= bug.keys(), bug["id"]
+        assert bug["severity"] in SEVERITIES
 
 
 def test_every_bug_has_a_verifier_check(bugs):
     source = (BUGSHOP / "verify_bugs.py").read_text(encoding="utf-8")
     checks = {f"BUG-{n}" for n in re.findall(r"^def bug(\d\d)\(", source, flags=re.M)}
-    assert checks == {b["id"] for b in bugs}
+    checks |= {f"SEC-{n}" for n in re.findall(r"^def sec(\d\d)\(", source, flags=re.M)}
+    assert checks == {b["id"] for b in bugs} | {f"SEC-{i:02d}" for i in range(1, 8)}
 
 
 def test_every_flag_is_used_in_the_app(bugs):

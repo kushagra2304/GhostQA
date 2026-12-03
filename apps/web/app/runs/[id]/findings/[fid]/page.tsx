@@ -9,7 +9,8 @@ import { ErrorNote, PageTitle, SeverityBadge } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, apiUrl, type Finding, type FindingStatus, type RunFiles } from "@/lib/api";
-import { DETECTOR_LABELS, detectorLabel, SEVERITY } from "@/lib/labels";
+import { DETECTOR_LABELS, detectorLabel, SEVERITY, STACK_LABELS } from "@/lib/labels";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function FindingPage() {
   return (
@@ -26,7 +27,7 @@ const DETAIL_LABELS: Record<string, string> = {
   src: "Image file",
   element: "Element",
   selector: "Element (CSS)",
-  message: "Message",
+  message: "Details",
   duration_ms: "Duration (ms)",
   occurrences: "Times seen",
   judged_by: "Confirmed by",
@@ -58,9 +59,18 @@ function FindingView() {
   if (error) return <ErrorNote error={error} />;
   if (!finding) return <p className="text-sm text-muted-foreground">Loading…</p>;
   const offset = Number(finding.details.video_offset_s ?? 0);
+  const why = typeof finding.details.why === "string" ? finding.details.why : "";
+  const fixes = (finding.details.fixes ?? {}) as Record<string, string>;
+  const stacks = Object.keys(fixes);
   const start = Math.max(0, offset - 4);
   const details = Object.entries(finding.details).filter(
-    ([k, v]) => v !== null && v !== undefined && v !== "" && k in DETAIL_LABELS && !(k === "occurrences" && v === 1),
+    ([k, v]) =>
+      v !== null &&
+      v !== undefined &&
+      v !== "" &&
+      k in DETAIL_LABELS &&
+      !(k === "occurrences" && v === 1) &&
+      !(k === "message" && finding.category === "security"),
   );
 
   return (
@@ -103,6 +113,14 @@ function FindingView() {
             </CardHeader>
             <CardContent className="space-y-4">
               <p>{finding.description}</p>
+              {finding.category === "security" && typeof finding.details.message === "string" && (
+                <div>
+                  <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Evidence</div>
+                  <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 font-mono text-xs leading-5">
+                    {finding.details.message}
+                  </pre>
+                </div>
+              )}
               {finding.evidence_urls[0] && (
                 <figure>
                   {/* eslint-disable-next-line @next/next/no-img-element -- signed URL from the API */}
@@ -112,7 +130,7 @@ function FindingView() {
               )}
             </CardContent>
           </Card>
-          {files?.video && (
+          {files?.video && finding.category !== "security" && (  // security checks run on the whole scan, not one moment
             <Card className="print:hidden">
               <CardHeader>
                 <CardTitle>Video clip</CardTitle>
@@ -147,13 +165,43 @@ function FindingView() {
               </ol>
             </CardContent>
           </Card>
+          {why && (
+            <Card className="border-amber-200 bg-amber-50/50">
+              <CardHeader>
+                <CardTitle>Why it matters</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm">{why}</CardContent>
+            </Card>
+          )}
           <Card className="border-emerald-200 bg-emerald-50/50">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Lightbulb className="size-4" aria-hidden /> How to fix it
               </CardTitle>
+              {stacks.length > 0 && <CardDescription>Pick the stack your site runs on.</CardDescription>}
             </CardHeader>
-            <CardContent className="text-sm">{finding.fix_suggestion}</CardContent>
+            <CardContent className="text-sm">
+              {stacks.length > 0 ? (
+                <Tabs defaultValue={stacks[0]}>
+                  <TabsList>
+                    {stacks.map((st) => (
+                      <TabsTrigger key={st} value={st}>
+                        {STACK_LABELS[st] ?? st}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                  {stacks.map((st) => (
+                    <TabsContent key={st} value={st}>
+                      <pre className="overflow-x-auto whitespace-pre-wrap rounded-md bg-background p-3 font-mono text-xs leading-5">
+                        {fixes[st]}
+                      </pre>
+                    </TabsContent>
+                  ))}
+                </Tabs>
+              ) : (
+                finding.fix_suggestion
+              )}
+            </CardContent>
           </Card>
           {details.length > 0 && (
             <Card>

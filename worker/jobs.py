@@ -63,7 +63,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
         if not claim(db, rid, WORKER_ID):
             return "skipped"  # stopped before it started, or another worker has it
         run = db.get(Run, rid)
-        base_url, model = run.project.base_url, run.model
+        base_url, model, mode = run.project.base_url, run.model, run.mode
         budget = Budget(max_steps=run.max_steps, max_cost_usd=run.max_cost_usd)
     events.publish(redis, rid, "status", {"status": RUNNING, "worker": WORKER_ID})
 
@@ -123,6 +123,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
                     on_step=on_step,
                     judge=judge,
                     should_stop=lambda: events.stop_requested(redis, rid),
+                    security=mode == "security",
                 )
                 log = explore(base_url, explorer)
             _upload_artifacts(storage, prefix, log.dir)
@@ -181,6 +182,8 @@ def _save_findings(db, storage: Storage, rid: uuid.UUID, prefix: str, run_dir: P
                 "occurrences",
                 "video_offset_s",
                 "judged_by",
+                "why",
+                "fixes",
             )
         }
         db.add(

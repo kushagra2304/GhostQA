@@ -572,18 +572,24 @@ PHASE 6 - SECURITY MODE PART 1: SAFETY + PASSIVE CHECKS            (Week 7)
 Goal: add security mode the responsible way.
 
 Tasks
-  [ ] Ownership verification (DNS TXT or .well-known file); "verified" badge
+  [x] Ownership verification (DNS TXT or .well-known file); "verified" badge
       on the project; security mode disabled until verified (localhost
       exempt).
-  [ ] Safety guardrails R1-R8 in code: same-domain only, rate limiter, request
+  [x] Safety guardrails R1-R8 in code: same-domain only, rate limiter, request
       cap, audit log, terms-of-use checkbox.
-  [ ] Checks S1 (headers), S2 (cookies), S3 (leaked secrets), S9 (mixed
+  [x] Checks S1 (headers), S2 (cookies), S3 (leaked secrets), S9 (mixed
       content). These only read responses the browser already receives.
-  [ ] S8 (outdated libraries) via OSV.dev lookups.
-  [ ] Fix-suggestion library: for each check, the fix for Next.js, Express,
+  [x] S8 (outdated libraries) via OSV.dev lookups.
+  [x] Fix-suggestion library: for each check, the fix for Next.js, Express,
       Django/FastAPI and Nginx.
-  [ ] Plant matching security issues in BugShop and add them to the answer
+  [x] Plant matching security issues in BugShop and add them to the answer
       key.
+
+Result (2026-12-03): API returns 403 for security mode on an unverified public
+  domain (and the CLI refuses non-local targets); dashboard shows DNS/file
+  verification. Scripted tour in security mode on BugShop: 7/7 planted issues
+  (SEC-01..07), precision 100%, fixes for all 4 stacks on 7/7; clean app: 0
+  security false alarms. R1-R8 mapped to code in docs/safety.md.
 
 Definition of done
   - Security mode refuses to run on an unverified public domain.
@@ -702,9 +708,9 @@ Phase 2  Bug detection + evidence         [~] built; live-agent benchmark pendin
 Phase 3  API, queue, workers, DB          [x] done (Dec 2026)
 Phase 4  Dashboard + live view            [x] done (Dec 2026)
 Phase 5  Evals, cost, quality             [x] done (Dec 2026; full 5x AI runs pending quota)
-Phase 6  Security: safety + passive       [ ] not started
+Phase 6  Security: safety + passive       [x] done (Dec 2026)
 Phase 7  Security: active + Juice Shop    [ ] not started
 Phase 8  Integrations + launch            [ ] not started
 
-Next step: Phase 6 (and the full AI-agent benchmark runs when quota allows).
+Next step: Phase 7 (and the full AI-agent benchmark runs when quota allows).
 ================================================================================

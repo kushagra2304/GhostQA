@@ -27,6 +27,7 @@ from worker.detectors.mobile_layout import MobileLayout
 from worker.detectors.page_crash import PageCrash
 from worker.detectors.slow_pages import SlowPages
 from worker.findings import FIX_HINTS, Finding
+from worker.security import SecurityScanner
 
 AUTH_REQUEST = re.compile(r"^POST \S*(log-?in|sign-?in|sign-?up|register|session|auth)\S* -> 2\d\d", re.I)
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
@@ -41,8 +42,10 @@ class DetectorRunner:
         judge: FormJudge | None = None,
         check_links: bool = True,
         check_mobile: bool = True,
+        security: SecurityScanner | None = None,
     ):
         self.session = session
+        self.security = security
         self.run_dir = run_dir
         self.mobile = MobileLayout(session.mobile_check) if check_mobile else None
         self.detectors: list[Detector] = [
@@ -74,6 +77,8 @@ class DetectorRunner:
         if state in self._states:
             return []
         self._states.add(state)
+        if self.security:
+            self.security.on_page(obs)
         new = []
         for d in self.detectors:
             for f in d.on_page(index, obs, first_visit=True):
@@ -134,7 +139,7 @@ class DetectorRunner:
         f.step = index
         f.evidence_steps = [index]
         f.video_offset_s = self.session.elapsed_s()
-        f.fix_suggestion = FIX_HINTS.get(f.detector, "")
+        f.fix_suggestion = f.fix_suggestion or FIX_HINTS.get(f.detector, "")
         if shot is not None:
             f.screenshot = self._save(f"evidence/{f.detector}-{len(self.findings) + 1:03d}.jpg", shot)
         else:
@@ -145,11 +150,16 @@ class DetectorRunner:
     # --- finishing -----------------------------------------------------------------
 
     def finish(self, steps: list, base_url: str) -> list[Finding]:
+        if self.security:
+            last = steps[-1].index if steps else 0
+            for f in self.security.findings():
+                self._add(f, last, b"")  # evidence is the header/cookie/file text, not a screenshot
         findings = self._reconcile(list(self.findings.values()))
         findings.sort(key=lambda f: (SEVERITY_ORDER[f.severity], f.step))
         for i, f in enumerate(findings, start=1):
             f.id = f"F-{i:03d}"
-            f.repro_steps = repro_steps(f, steps, base_url, before_action=f.key() in self._probe_ids)
+            if f.category != "security":  # security checks write their own (e.g. curl -I ...)
+                f.repro_steps = repro_steps(f, steps, base_url, before_action=f.key() in self._probe_ids)
         write_findings(self.run_dir, findings)
         return findings
 

@@ -7,6 +7,7 @@ import { AlertTriangle, ArrowLeft, Download, FileText, RotateCcw, Square, Video 
 import { RequireAuth } from "@/components/auth";
 import { ErrorNote, PageTitle, SeverityBadge, Stat, StatusBadge } from "@/components/shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -332,6 +333,11 @@ function Report({ run, project }: { run: Run; project: Project | null }) {
               {shown.map((f) => (
                 <li key={f.id} className={cn("flex flex-wrap items-start gap-3 p-3", f.status === "dismissed" && "opacity-50")}>
                   <SeverityBadge severity={f.severity} />
+                  {f.category === "security" && (
+                    <Badge variant="outline" className="border-violet-300 text-violet-800">
+                      Security
+                    </Badge>
+                  )}
                   <div className="min-w-0 flex-1">
                     <Link href={`/runs/${run.id}/findings/${f.id}`} className="font-medium hover:underline">
                       {f.title}

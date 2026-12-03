@@ -4,7 +4,24 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:810
 const TOKEN_KEY = "ghostqa_token";
 
 export type User = { id: string; email: string; name: string; created_at: string };
-export type Project = { id: string; name: string; base_url: string; verified: boolean; created_at: string };
+export type Project = {
+  id: string;
+  name: string;
+  base_url: string;
+  verified: boolean;
+  security_allowed: boolean;
+  created_at: string;
+};
+export type Verification = {
+  verified: boolean;
+  verified_at: string | null;
+  local_target: boolean;
+  security_allowed: boolean;
+  dns_name: string | null;
+  dns_value: string | null;
+  file_url: string | null;
+  file_content: string | null;
+};
 export type Credential = { id: string; label: string; username: string; created_at: string };
 export type RunStatus = "queued" | "running" | "done" | "failed" | "stopped";
 export type Run = {

@@ -74,6 +74,13 @@ class ProjectOut(ORM):
     verified: bool
     created_at: datetime
 
+    @computed_field
+    @property
+    def security_allowed(self) -> bool:
+        from ghostqa_api.verification import security_allowed
+
+        return security_allowed(self.base_url, self.verified)
+
 
 class CredentialIn(BaseModel):
     label: str = Field(min_length=1, max_length=100, description='e.g. "user A"')
@@ -93,8 +100,26 @@ class CredentialOut(ORM):
 # --- runs ---------------------------------------------------------------------------
 
 
+class VerificationOut(BaseModel):
+    verified: bool
+    verified_at: datetime | None
+    local_target: bool  # localhost / private network: security mode allowed without verification
+    security_allowed: bool
+    dns_name: str | None
+    dns_value: str | None
+    file_url: str | None
+    file_content: str | None
+
+
+class VerifyIn(BaseModel):
+    method: Literal["dns", "file"]
+
+
 class RunIn(BaseModel):
     mode: Literal["qa", "security"] = "qa"
+    accept_terms: bool = Field(
+        default=False, description="Security mode: I own this site or have written permission to test it."
+    )
     model: str | None = Field(default=None, description='OpenRouter model id, or "crawler" (no LLM, free)')
     max_steps: int = Field(default=100, ge=1, le=500)
     max_cost_usd: float = Field(default=0.50, ge=0, le=20)

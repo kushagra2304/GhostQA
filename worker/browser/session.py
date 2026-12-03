@@ -28,8 +28,12 @@ NAV_TIMEOUT_MS = 20_000
 SETTLE_TIMEOUT_MS = 8_000  # longest we wait for an action's own requests
 SLOW_REQUEST_MS = 5_000
 QUIET_S = 0.35  # network quiet time that counts as 'the page has settled'
+DOM_STABLE_MAX_S = 2.0  # then wait at most this long for the page to stop changing
 MIN_ACTION_INTERVAL_S = 0.5  # safety rule R4: human-like pace, at most ~2 actions per second
 MIN_PROBE_INTERVAL_S = 0.5  # same pace for link checks
+MAX_REQUESTS_PER_RUN = 3000  # safety rules R3/R4: hard cap on requests to the target in one run
+MAX_SCRIPTS = 120
+MAX_SCRIPT_BYTES = 5_000_000
 TRACKED_TYPES = ("fetch", "xhr", "document")
 
 
@@ -46,6 +50,17 @@ class PageEvent:
     resource_type: str | None = None
     prefetch: bool = False
     duration_ms: float | None = None
+
+
+@dataclass
+class SecurityCapture:
+    """What security mode keeps from normal browsing. Nothing here required an extra request."""
+
+    documents: list[tuple[str, int, dict]] = field(default_factory=list)  # (url, status, headers)
+    cookies: list[tuple[str, str]] = field(default_factory=list)  # (url, raw Set-Cookie header)
+    scripts: dict[str, str] = field(default_factory=dict)  # url -> body (any origin: the browser ran it)
+    pages: dict[str, str] = field(default_factory=dict)  # same-origin HTML (inline scripts)
+    insecure_requests: list[tuple[str, str]] = field(default_factory=list)  # (page, http:// resource)
 
 
 @dataclass
@@ -181,12 +196,21 @@ class BrowserSession:
         headless: bool = True,
         viewport: dict | None = None,
         record_dir: Path | None = None,
+        capture_security: bool = False,
+        max_requests: int = MAX_REQUESTS_PER_RUN,
     ):
         parsed = urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError(f"not an http(s) URL: {base_url}")
         self.base_url = base_url
         self.origin = f"{parsed.scheme}://{parsed.netloc}"
+        # Safety rules R3/R4: a hard cap on requests to the target per run.
+        self.max_requests = max_requests
+        self.request_count = 0
+        self.request_cap_reached = False
+        # Security mode: keep what the browser already received (headers, cookies, scripts).
+        self.capture_security = capture_security
+        self.captured = SecurityCapture()
         self.headless = headless
         self.viewport = viewport or VIEWPORT
         self.record_dir = record_dir  # when set: video of the run + HAR network log
@@ -267,11 +291,19 @@ class BrowserSession:
         return f"{p.scheme}://{p.netloc}" == self.origin
 
     def _guard_navigation(self, route, request) -> None:
-        """Safety rule R5: never leave the target's origin."""
+        """Safety rule R5: never leave the target's origin. R3/R4: cap requests to the target."""
         if request.is_navigation_request() and not self._same_origin(request.url):
             self._record("blocked_navigation", f"blocked navigation to another site: {request.url}")
             route.fulfill(status=204, body="")  # 204 keeps the browser on the current page
             return
+        if self._same_origin(request.url):
+            self.request_count += 1
+            if self.request_count > self.max_requests:
+                if not self.request_cap_reached:
+                    self._record("request_cap", f"stopped sending requests: per-run cap of {self.max_requests}")
+                self.request_cap_reached = True
+                route.abort("blockedbyclient")
+                return
         route.continue_()
 
     def _on_new_page(self, page: Page) -> None:
@@ -293,6 +325,32 @@ class BrowserSession:
         page.on("request", self._on_request)
         page.on("requestfinished", self._on_finished)
         page.on("requestfailed", self._on_failed)
+        page.on("response", self._on_response)
+
+    def _on_response(self, response) -> None:
+        """Security mode only: remember headers, cookies and script bodies the browser received."""
+        if not self.capture_security:
+            return
+        try:
+            request = response.request
+            same_origin = self._same_origin(response.url)
+            if same_origin:
+                cookies = [h["value"] for h in response.headers_array() if h["name"].lower() == "set-cookie"]
+                self.captured.cookies += [(response.url, c) for c in cookies]
+                if request.resource_type == "document" and request.method == "GET":
+                    self.captured.documents.append((response.url, response.status, dict(response.headers)))
+            if request.resource_type == "script" and response.ok and len(self.captured.scripts) < MAX_SCRIPTS:
+                body = response.body()
+                if len(body) <= MAX_SCRIPT_BYTES:
+                    self.captured.scripts[response.url] = body.decode("utf-8", errors="replace")
+            if request.resource_type == "document" and same_origin and response.ok and request.method == "GET":
+                body = response.body()
+                if len(body) <= MAX_SCRIPT_BYTES:
+                    self.captured.pages[response.url] = body.decode("utf-8", errors="replace")
+            if self.base_url.startswith("https://") and response.url.startswith("http://"):
+                self.captured.insecure_requests.append((self.page.url if self.page else "", response.url))
+        except PlaywrightError:
+            pass  # the page navigated away before the body arrived; nothing to keep
 
     @staticmethod
     def label(url: str, method: str = "GET") -> str:
@@ -456,6 +514,16 @@ class BrowserSession:
                 busy = any(v.endswith("pending") for v in self._action_requests.values())
                 if not busy and time.monotonic() - self._last_request_at >= QUIET_S:
                     break
+            # Some apps chain fetches (session, then data) with gaps longer than QUIET_S, and render
+            # after the last one. Also wait until the visible page stops changing.
+            stable_until = min(deadline, time.monotonic() + DOM_STABLE_MAX_S)
+            previous = self.fingerprint()
+            while time.monotonic() < stable_until:
+                self.page.wait_for_timeout(250)
+                current = self.fingerprint()
+                if current == previous:
+                    break
+                previous = current
         except PlaywrightError:
             pass  # page closed or crashed mid-action; the outcome reports what we saw
 

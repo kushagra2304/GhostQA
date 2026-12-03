@@ -3,7 +3,7 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0-5 built. Detectors score 20/20 on BugShop; the agent now uses
+> **Status:** Phases 0-6 built. Detectors score 20/20 on BugShop; the agent now uses
 > **36% fewer tokens per step with the same decisions** ([docs/evals.md](docs/evals.md)).
 > Full AI-agent recall runs are pending (free-tier quota).
 
@@ -159,6 +159,24 @@ python benchmarks/score.py --tour --bugs all --url http://localhost:3000      # 
 python benchmarks/score.py --explore --bugs all --url http://localhost:3000   # the real agent
 python benchmarks/score.py --run runs/<id> --bugs none                        # score a finished run
 ```
+
+## Security mode (Phase 6)
+
+Only on sites you have proven you own (DNS TXT record or `.well-known` file; localhost and
+private networks are exempt), and only after confirming you have permission. Passive: it reads
+what the browser already received while exploring and never attacks the site.
+
+| Check | Looks for |
+|---|---|
+| S1 headers | missing Content-Security-Policy, clickjacking protection, nosniff, HSTS (HTTPS sites) |
+| S2 cookies | session cookies without HttpOnly / SameSite (/ Secure on HTTPS) |
+| S3 secrets | Stripe, AWS, OpenAI, Anthropic, GitHub, Slack keys and private keys in served JS/HTML (stored redacted) |
+| S8 libraries | jQuery, lodash, moment, Bootstrap, AngularJS, Vue, Handlebars, DOMPurify versions with known CVEs ([OSV.dev](https://osv.dev)), with the minimum safe version |
+| S9 plain HTTP | forms that post over HTTP (or to another site), mixed content, public sites without HTTPS |
+
+Every security finding says why it matters and gives the fix for **Next.js, Express,
+Django/FastAPI and Nginx**. On BugShop (7 planted issues): **7/7 found, 100% precision,
+0 false alarms on the clean app**. How each safety rule is enforced: [docs/safety.md](docs/safety.md).
 
 ## Evals (Phase 5)
 

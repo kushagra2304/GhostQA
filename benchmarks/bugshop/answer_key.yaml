@@ -206,6 +206,74 @@ bugs:
     signal: GET /api/search takes about 6 seconds (threshold is 5s).
     match: { request: "GET /api/search", min_ms: 5000 }
 
+# Planted security issues (Phase 6). Found only by security mode, which reads what the
+# browser already received (headers, cookies, scripts, forms) and never attacks the site.
+#   check   plan Part 4.2 id (S1 headers, S2 cookies, S3 secrets, S8 libraries, S9 HTTP)
+#   type    the security finding type GhostQA reports
+security_bugs:
+  - id: SEC-01
+    key: missing_csp
+    check: S1
+    type: missing_csp
+    severity: medium
+    page: every page
+    signal: No Content-Security-Policy response header.
+    match: {}
+
+  - id: SEC-02
+    key: missing_frame_protection
+    check: S1
+    type: clickjacking
+    severity: medium
+    page: every page
+    signal: No X-Frame-Options header and no CSP frame-ancestors; the site can be framed by any page.
+    match: {}
+
+  - id: SEC-03
+    key: missing_nosniff
+    check: S1
+    type: missing_nosniff
+    severity: low
+    page: every page
+    signal: No X-Content-Type-Options nosniff header.
+    match: {}
+
+  - id: SEC-04
+    key: session_cookie_js_readable
+    check: S2
+    type: insecure_cookie
+    severity: medium
+    page: /signup, /login
+    signal: Set-Cookie bugshop_session without HttpOnly.
+    match: { element: bugshop_session }
+
+  - id: SEC-05
+    key: leaked_secret_js
+    check: S3
+    type: leaked_secret
+    severity: high
+    page: every page (script /api/config.js)
+    signal: A Stripe live secret key (sk_live_...) in a script the browser downloads.
+    match: { text: Stripe }
+
+  - id: SEC-06
+    key: vulnerable_jquery
+    check: S8
+    type: vulnerable_library
+    severity: medium
+    page: every page (script /vendor/jquery-1.12.4.min.js)
+    signal: jQuery 1.12.4, which has known CVEs (OSV.dev).
+    match: { element: jquery }
+
+  - id: SEC-07
+    key: insecure_form
+    check: S9
+    type: insecure_form
+    severity: medium
+    page: /
+    signal: Form "Early access" posts an email address to http://partners.bugshop-mail.example (plain HTTP).
+    match: { text: "http://partners.bugshop-mail.example" }
+
 # Behaviour that is correct and must NOT be reported (false-alarm traps).
 not_bugs:
   - Logging in with a wrong password responds 401 and shows "Incorrect email or password."
@@ -213,3 +281,5 @@ not_bugs:
   - An invalid coupon code responds 400 and shows "This coupon code is not valid."
   - Cart, checkout, orders and profile ask you to log in when logged out.
   - /orders/<id> of another user's order shows "Order not found." (404).
+  - Clean BugShop sends CSP, X-Frame-Options, nosniff and an HttpOnly SameSite session cookie; over
+    http://localhost it cannot send HSTS or Secure cookies, and that is not a finding for local targets.

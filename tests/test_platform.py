@@ -91,7 +91,9 @@ def test_start_run_enqueues_job_and_audits(env):
     with env.sessions() as db:
         log = db.scalar(select(AuditLog))
         assert log.action == "start_qa_scan" and log.target_url == "http://shop.test"
-    assert env.client.post(f"/projects/{p['id']}/runs", json={"mode": "security"}, headers=auth).status_code == 400
+    # shop.test is a public domain that is not verified: security mode is refused (safety rule R1)
+    r = env.client.post(f"/projects/{p['id']}/runs", json={"mode": "security", "accept_terms": True}, headers=auth)
+    assert r.status_code == 403
 
 
 def test_stop_queued_run_then_retry(env):

@@ -21,6 +21,10 @@ async function App({ children }: { children: React.ReactNode }) {
       <Header />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
       <Footer />
+      {/* SEC-05: with the bug on, a config script ships a secret API key to every visitor. */}
+      {flags.leaked_secret_js && <script src="/api/config.js" defer />}
+      {/* SEC-06: with the bug on, the site loads jQuery 1.12.4, which has known vulnerabilities. */}
+      {flags.vulnerable_jquery && <script src="/vendor/jquery-1.12.4.min.js" defer />}
     </Providers>
   );
 }

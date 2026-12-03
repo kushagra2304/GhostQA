@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
+import { isBugOn } from "./bugs";
 import { store, type User } from "./store";
 
 const COOKIE = "bugshop_session";
@@ -15,7 +16,8 @@ export async function startSession(userId: number) {
   const token = randomBytes(24).toString("hex");
   store.sessions.set(token, userId);
   (await cookies()).set(COOKIE, token, {
-    httpOnly: true,
+    // SEC-04: with the bug on, page scripts can read the session cookie (an XSS could steal it).
+    httpOnly: !isBugOn("session_cookie_js_readable"),
     sameSite: "lax",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,

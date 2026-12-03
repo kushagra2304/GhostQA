@@ -95,12 +95,12 @@ jobs:
         run: python benchmarks/bugshop/verify_bugs.py --base-url http://localhost:3000 --expect all
       - name: No bug shows up with BUGS=none (plus clean sweep)
         run: python benchmarks/bugshop/verify_bugs.py --base-url http://localhost:3001 --expect none
-      - name: Detectors find the planted bugs (scripted tour, no LLM)
-        run: python benchmarks/score.py --tour --bugs all --url http://localhost:3000 --min-recall 0.95
+      - name: Detectors find the planted bugs and security issues (scripted tour, no LLM)
+        run: python benchmarks/score.py --tour --security --bugs all --url http://localhost:3000 --min-recall 0.95 --min-security-recall 1.0
         env:
           AGENT_DOCTOR_DISABLED: "1"
       - name: Detectors raise no false alarms on the clean app (scripted tour)
-        run: python benchmarks/score.py --tour --bugs none --url http://localhost:3001 --max-false-alarms 0
+        run: python benchmarks/score.py --tour --security --bugs none --url http://localhost:3001 --max-false-alarms 0
         env:
           AGENT_DOCTOR_DISABLED: "1"
       - name: Agent loop + detectors, no LLM (crawler baseline must not regress)

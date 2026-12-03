@@ -67,6 +67,11 @@ def explore(
     judge: bool = typer.Option(True, help="Let the LLM judge ambiguous form errors (a few extra calls)."),
     record: bool = typer.Option(True, help="Save a video and a network log (HAR) of the run."),
     config: str = typer.Option(None, help="Agent config preset: lean (default), baseline, small_screenshot, ..."),
+    security: bool = typer.Option(
+        False,
+        "--security",
+        help="Also run passive security checks. Local targets only; verify public sites in the app.",
+    ),
 ) -> None:
     """Explore a web app on its own, detect bugs, and save findings with evidence."""
     from worker import tracing
@@ -81,6 +86,16 @@ def explore(
         raise typer.BadParameter("URL must start with http:// or https://")
     if not trace:
         tracing.disable()
+    if security:
+        from worker.security.targets import is_local_target
+
+        if not is_local_target(url):
+            typer.secho(
+                "Security checks only run on sites you have proven you own. From the command line that means "
+                "localhost or a private network address; for a public site, verify the domain in the GhostQA app.",
+                fg="red",
+            )
+            raise typer.Exit(2)
 
     try:
         decider = OpenRouterDecider(LLMSettings.from_env(model))
@@ -105,6 +120,7 @@ def explore(
             detect=detect,
             judge=LLMFormJudge(decider) if (detect and judge) else None,
             config=preset(config or DEFAULT_CONFIG),
+            security=security,
         )
         typer.echo(f"Test data: {explorer.data.email} / {explorer.data.password}\n")
         log = traced_explore(url, explorer)

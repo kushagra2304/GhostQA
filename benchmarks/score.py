@@ -59,7 +59,39 @@ def matches(bug: dict, f: dict) -> bool:
     return True
 
 
+def matches_security(bug: dict, f: dict) -> bool:
+    if f.get("category") != "security" or f["detector"] != bug["type"]:
+        return False
+    m = bug.get("match") or {}
+    if "element" in m and not _has(f.get("element"), m["element"]):
+        return False
+    text = " ".join(str(f.get(k) or "") for k in ("title", "description", "message"))
+    return "text" not in m or _has(text, m["text"])
+
+
+def score_security(findings: list[dict], sec_bugs: list[dict], bugs_on: bool) -> dict:
+    sec = [f for f in findings if f.get("category") == "security"]
+    if not bugs_on:
+        return {"findings": len(sec), "false_alarms": len(sec), "false_alarm_titles": [f["title"] for f in sec]}
+    found = {b["id"]: [f["id"] for f in sec if matches_security(b, f)] for b in sec_bugs}
+    found = {k: v for k, v in found.items() if v}
+    unmatched = [f"{f['id']} {f['title']}" for f in sec if not any(matches_security(b, f) for b in sec_bugs)]
+    with_fixes = sum(1 for f in sec if len(f.get("fixes") or {}) == 4)
+    return {
+        "planted": len(sec_bugs),
+        "found": len(found),
+        "recall": round(len(found) / len(sec_bugs), 3),
+        "findings": len(sec),
+        "precision": round((len(sec) - len(unmatched)) / len(sec), 3) if sec else 1.0,
+        "found_bugs": dict(sorted(found.items())),
+        "missed_bugs": [f"{b['id']} {b['key']} ({b['type']})" for b in sec_bugs if b["id"] not in found],
+        "unmatched_findings": unmatched,
+        "findings_with_4_stack_fixes": with_fixes,
+    }
+
+
 def score(findings: list[dict], bugs: list[dict], bugs_on: bool) -> dict:
+    findings = [f for f in findings if f.get("category", "bug") == "bug"]  # security is scored separately
     if not bugs_on:
         return {
             "bugs": "none",
@@ -93,10 +125,16 @@ def load_bugs() -> list[dict]:
     return yaml.safe_load(ANSWER_KEY.read_text(encoding="utf-8"))["bugs"]
 
 
+def load_security_bugs() -> list[dict]:
+    return yaml.safe_load(ANSWER_KEY.read_text(encoding="utf-8")).get("security_bugs", [])
+
+
 def score_run(run_dir: Path, bugs_on: bool) -> dict:
     run = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     findings = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
     result = score(findings, load_bugs(), bugs_on)
+    if any(f.get("category") == "security" for f in findings) or run.get("security"):
+        result["security"] = score_security(findings, load_security_bugs(), bugs_on)
     started = datetime.fromisoformat(run["started_at"])
     finished = datetime.fromisoformat(run["finished_at"]) if run.get("finished_at") else started
     result.update(
@@ -112,6 +150,8 @@ def score_run(run_dir: Path, bugs_on: bool) -> dict:
 
 
 def print_result(r: dict) -> None:
+    if "security" in r:
+        print_security(r["security"], r["bugs"] == "all")
     print(
         f"\nRun {r['run_id']}  model {r['model']}  steps {r['steps']} ({r['stop_reason']})  "
         f"cost ${r['llm_cost_usd']:.4f}  time {r['minutes']} min"
@@ -167,8 +207,33 @@ def print_aggregate(results: list[dict]) -> None:
             )
 
 
+def print_security(s: dict, bugs_on: bool) -> None:
+    if not bugs_on:
+        print(f"Security, clean app: {s['false_alarms']} false alarm(s)")
+        for t in s["false_alarm_titles"]:
+            print(f"  FALSE ALARM  {t}")
+        return
+    print(
+        f"Security recall {s['found']}/{s['planted']} = {s['recall']:.0%}   precision {s['precision']:.0%}   "
+        f"findings with fixes for all 4 stacks: {s['findings_with_4_stack_fixes']}/{s['findings']}"
+    )
+    for bug_id, ids in s["found_bugs"].items():
+        print(f"  FOUND   {bug_id}  <- {', '.join(ids)}")
+    for b in s["missed_bugs"]:
+        print(f"  MISSED  {b}")
+    for t in s["unmatched_findings"]:
+        print(f"  EXTRA   {t}")
+
+
 def run_explorer(
-    url: str, *, tour: bool, max_steps: int, model: str | None, judge: bool, config: str | None = None
+    url: str,
+    *,
+    tour: bool,
+    max_steps: int,
+    model: str | None,
+    judge: bool,
+    config: str | None = None,
+    security: bool = False,
 ) -> Path:
     sys.path.insert(0, str(ROOT))
     from worker.agent.llm import LLMFormJudge, OpenRouterDecider
@@ -202,6 +267,7 @@ def run_explorer(
             judge=form_judge,
             run_id=run_id,
             config=preset(config or DEFAULT_CONFIG),
+            security=security,
         )
         log = explore(url, explorer)
     print(f"{len(log.steps)} steps, stop: {log.stop_reason}, findings: {log.findings_count}")
@@ -222,6 +288,8 @@ def main() -> int:
     parser.add_argument("--max-false-alarms", type=int, help="exit 1 if more false alarms (BUGS=none)")
     parser.add_argument("--config", help="agent config preset (see worker/agent/config.py)")
     parser.add_argument("--repeat", type=int, default=1, help="run N times and report mean and spread")
+    parser.add_argument("--security", action="store_true", help="security mode: also score the SEC-xx issues")
+    parser.add_argument("--min-security-recall", type=float, help="exit 1 if security recall is lower")
     args = parser.parse_args()
 
     if args.run:
@@ -239,6 +307,7 @@ def main() -> int:
                 model=args.model,
                 judge=not args.no_judge,
                 config=args.config,
+                security=args.security,
             )
             r = score_run(run_dir, args.bugs == "all")
             r["config"] = args.config or "default"
@@ -250,6 +319,11 @@ def main() -> int:
     else:
         parser.error("give --run DIR, --explore or --tour")
     result = aggregate(results)
+    sec = result.get("security", {})
+    if args.min_security_recall is not None and sec.get("recall", 0.0) < args.min_security_recall:
+        return 1
+    if args.max_false_alarms is not None and sec.get("false_alarms", 0) > args.max_false_alarms:
+        return 1
     if args.min_recall is not None and result.get("recall", 1.0) < args.min_recall:
         return 1
     if args.max_false_alarms is not None and result.get("false_alarms", 0) > args.max_false_alarms:

@@ -11,6 +11,7 @@ export default function HomePage() {
   const analyticsBug = useBug("home_console_error");
   const bannerBroken = useBug("home_banner_broken");
   const dealsBroken = useBug("deals_link");
+  const insecureForm = useBug("insecure_form");
   const { data } = useFetch<{ products: ProductDTO[] }>("/api/products");
 
   useEffect(() => {
@@ -43,6 +44,21 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      {insecureForm && (
+        // SEC-07: with the bug on, this form sends visitors' emails to a partner over plain HTTP.
+        <form
+          action="http://partners.bugshop-mail.example/early-access"
+          method="post"
+          aria-label="Early access"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-white p-3 text-sm"
+        >
+          <label htmlFor="early-email">Get early access to new drops:</label>
+          <input id="early-email" name="email" type="email" required placeholder="you@example.com"
+            className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1" />
+          <button type="submit" className="rounded bg-emerald-600 px-3 py-1 text-white">Notify me</button>
+        </form>
+      )}
 
       <section className="space-y-4">
         <div className="flex items-baseline justify-between">

@@ -12,6 +12,24 @@ export const DETECTOR_LABELS: Record<string, { label: string; explain: string }>
   form_problem: { label: "Form problem", explain: "A form accepts bad input or rejects good input." },
   mobile_layout: { label: "Breaks on phones", explain: "On a phone-sized screen the page is wider than the screen." },
   slow_page: { label: "Slow page", explain: "Something took more than 5 seconds; visitors may give up." },
+  // Security mode
+  missing_csp: { label: "No Content-Security-Policy", explain: "Injected scripts would run with full access to the page." },
+  clickjacking: { label: "Can be framed (clickjacking)", explain: "Other sites can embed this one and trick users into clicks." },
+  missing_nosniff: { label: "No nosniff header", explain: "Browsers may run uploaded files as scripts." },
+  missing_hsts: { label: "No HSTS", explain: "Visits can be downgraded to unencrypted HTTP." },
+  insecure_cookie: { label: "Unsafe session cookie", explain: "The login cookie is missing protection flags." },
+  leaked_secret: { label: "Secret key exposed", explain: "A private key is in a file every visitor downloads." },
+  vulnerable_library: { label: "Vulnerable library", explain: "A library version with publicly known security holes." },
+  insecure_form: { label: "Form sends data unencrypted", explain: "What people type travels over plain HTTP." },
+  mixed_content: { label: "Mixed content", explain: "A secure page loads files over plain HTTP." },
+  site_not_https: { label: "No HTTPS", explain: "The whole site is unencrypted." },
+};
+
+export const STACK_LABELS: Record<string, string> = {
+  nextjs: "Next.js",
+  express: "Express",
+  django_fastapi: "Django / FastAPI",
+  nginx: "Nginx",
 };
 
 export const SEVERITY: Record<Severity, { label: string; explain: string; className: string; order: number }> = {

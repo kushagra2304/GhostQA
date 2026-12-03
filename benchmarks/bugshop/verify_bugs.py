@@ -15,6 +15,7 @@ Exit code is 1 if any check disagrees with the expectation.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 import uuid
@@ -292,6 +293,72 @@ def bug20(env: Env):
     return ms >= 5000, f"GET /api/search took {ms:.0f} ms"
 
 
+# --- planted security issues ---------------------------------------------------------------
+
+
+def _home_headers(env: Env) -> dict[str, str]:
+    return env.context().request.get("/").headers
+
+
+def sec01(env: Env):
+    h = _home_headers(env)
+    return "content-security-policy" not in h, h.get("content-security-policy", "no CSP header")[:60]
+
+
+def sec02(env: Env):
+    h = _home_headers(env)
+    framed = "x-frame-options" not in h and "frame-ancestors" not in h.get("content-security-policy", "")
+    return framed, f"x-frame-options={h.get('x-frame-options')}"
+
+
+def sec03(env: Env):
+    h = _home_headers(env)
+    return h.get("x-content-type-options") != "nosniff", f"x-content-type-options={h.get('x-content-type-options')}"
+
+
+def sec04(env: Env):
+    res = env.context().request.post(
+        "/api/auth/signup",
+        data={"name": "GhostQA", "email": f"ghostqa+{uuid.uuid4().hex[:8]}@example.com", "password": "pass-123456"},
+    )
+    cookie = next(
+        (
+            h["value"]
+            for h in res.headers_array
+            if h["name"].lower() == "set-cookie" and h["value"].startswith("bugshop_session=")
+        ),
+        "",
+    )
+    return "httponly" not in cookie.lower(), cookie.split(";", 1)[1].strip()[:60] if cookie else "no cookie"
+
+
+def sec05(env: Env):
+    page = env.context().new_page()
+    page.goto("/")
+    srcs = page.eval_on_selector_all("script[src]", "els => els.map(e => e.getAttribute('src'))")
+    if "/api/config.js" not in srcs:
+        return False, "no config script"
+    body = page.request.get("/api/config.js").text()
+    return bool(re.search(r"sk_live_[0-9A-Za-z]{24,}", body)), "secret key in /api/config.js"
+
+
+def sec06(env: Env):
+    page = env.context().new_page()
+    page.goto("/")
+    page.wait_for_load_state("load")
+    version = page.evaluate("() => window.jQuery && window.jQuery.fn && window.jQuery.fn.jquery")
+    return version == "1.12.4", f"jQuery {version}"
+
+
+def sec07(env: Env):
+    page = env.context().new_page()
+    page.goto("/")
+    page.get_by_role("heading", name="Featured").wait_for()
+    actions = page.eval_on_selector_all("form[action]", "els => els.map(e => e.action)")
+    insecure = [a for a in actions if a.startswith("http://") and "localhost" not in a]
+    return bool(insecure), insecure[0] if insecure else "no plain-HTTP form"
+
+
 CHECKS: dict[str, Callable[[Env], tuple[bool, str]]] = {
     f"BUG-{i:02d}": fn
     for i, fn in enumerate(
@@ -319,7 +386,7 @@ CHECKS: dict[str, Callable[[Env], tuple[bool, str]]] = {
         ],
         start=1,
     )
-}
+} | {f"SEC-{i:02d}": fn for i, fn in enumerate([sec01, sec02, sec03, sec04, sec05, sec06, sec07], start=1)}
 
 
 PUBLIC_PAGES = [
@@ -376,7 +443,7 @@ def main() -> int:
     args = parser.parse_args()
 
     key = yaml.safe_load(ANSWER_KEY.read_text(encoding="utf-8"))
-    bugs = {b["id"]: b for b in key["bugs"]}
+    bugs = {b["id"]: b for b in key["bugs"] + key.get("security_bugs", [])}
     assert set(bugs) == set(CHECKS), "answer_key.yaml and CHECKS are out of sync"
     ids = args.only or list(CHECKS)
     want_present = args.expect == "all"
