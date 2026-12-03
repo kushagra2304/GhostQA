@@ -66,9 +66,11 @@ def explore(
     detect: bool = typer.Option(True, help="Run the bug detectors and write findings."),
     judge: bool = typer.Option(True, help="Let the LLM judge ambiguous form errors (a few extra calls)."),
     record: bool = typer.Option(True, help="Save a video and a network log (HAR) of the run."),
+    config: str = typer.Option(None, help="Agent config preset: lean (default), baseline, small_screenshot, ..."),
 ) -> None:
     """Explore a web app on its own, detect bugs, and save findings with evidence."""
     from worker import tracing
+    from worker.agent.config import DEFAULT_CONFIG, preset
     from worker.agent.llm import LLMFormJudge, OpenRouterDecider
     from worker.agent.loop import DEFAULT_GOAL, Explorer
     from worker.agent.loop import explore as traced_explore
@@ -102,6 +104,7 @@ def explore(
             run_id=run_id,
             detect=detect,
             judge=LLMFormJudge(decider) if (detect and judge) else None,
+            config=preset(config or DEFAULT_CONFIG),
         )
         typer.echo(f"Test data: {explorer.data.email} / {explorer.data.password}\n")
         log = traced_explore(url, explorer)

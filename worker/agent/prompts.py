@@ -5,7 +5,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from worker.agent.config import AgentConfig
 from worker.agent.memory import Memory
+from worker.browser.elements import Element
 from worker.browser.session import Observation
 
 SYSTEM_PROMPT = """\
@@ -81,7 +83,9 @@ def user_message(
     max_steps: int,
     last_outcome: str | None,
     feedback: str | None = None,
+    config: AgentConfig | None = None,
 ) -> str:
+    config = config or AgentConfig()
     s = obs.summary
     parts = [
         f"GOAL: {goal}",
@@ -89,7 +93,7 @@ def user_message(
         f"STEP {step} of at most {max_steps}",
         "",
         "MEMORY:",
-        memory.summary(state),
+        memory.summary(state, recent=config.recent_steps, max_pages=config.max_pages_listed),
         "",
     ]
     if last_outcome:
@@ -101,10 +105,21 @@ def user_message(
     ]
     if s.messages:
         parts.append("MESSAGES ON SCREEN: " + " | ".join(s.messages))
-    parts.append("VISIBLE TEXT (start): " + s.text[:400])
+    if config.visible_text_chars:
+        parts.append("VISIBLE TEXT (start): " + s.text[: config.visible_text_chars])
     parts.append("")
     parts.append("INTERACTIVE ELEMENTS:")
-    parts += [e.describe() for e in obs.elements] or ["(none found)"]
+    parts += [e.describe(config.compact_elements) for e in select_elements(obs.elements, config)] or ["(none found)"]
     if feedback:
         parts += ["", f"IMPORTANT: {feedback}"]
     return "\n".join(parts)
+
+
+def select_elements(elements: list[Element], config: AgentConfig) -> list[Element]:
+    """Up to config.max_elements, keeping page order; compact mode prefers what is on screen."""
+    if len(elements) <= config.max_elements:
+        return elements
+    if config.compact_elements:
+        keep = {e.id for e in sorted(elements, key=lambda e: not e.in_viewport)[: config.max_elements]}
+        return [e for e in elements if e.id in keep]
+    return elements[: config.max_elements]

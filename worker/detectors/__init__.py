@@ -163,9 +163,9 @@ class DetectorRunner:
             # The exception behind a crash is part of the crash finding.
             if f.detector == "console_error" and template(f.page) in crashed:
                 continue
-            # A request to a page that hangs is part of the hang finding, not a separate slow page.
-            if f.detector == "slow_page" and f.request:
-                path = template(f.request.partition(" ")[2])
+            # A page that hangs is one problem: drop the slow-request / slow-load echo of the same page.
+            if f.detector == "slow_page":
+                path = template(f.request.partition(" ")[2].split("?")[0]) if f.request else template(f.page)
                 if path in hung:
                     continue
             keep.append(f)

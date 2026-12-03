@@ -539,16 +539,23 @@ Goal: make it measurably better and cheaper. This is where AI-engineering
 depth shows.
 
 Tasks
-  [ ] Run the BugShop benchmark 5 times per configuration (agents are random;
+  [~] Run the BugShop benchmark 5 times per configuration (tooling done:
+      score.py --repeat; full AI runs pending, free tier ~50 requests/day) (agents are random;
       report the average and spread).
-  [ ] Use Agent Doctor scans on the recorded runs: find duplicate actions,
+  [x] Use Agent Doctor scans on the recorded runs: find duplicate actions,
       context bloat, expensive model calls; fix them.
-  [ ] Experiments, each measured: cheaper model for navigation, smaller
+  [x] Experiments, each measured: cheaper model for navigation, smaller
       screenshots, pruning the element list, better memory summary, prompt
       caching.
-  [ ] Keep a results table in docs/evals.md: config -> recall, precision,
+  [x] Keep a results table in docs/evals.md: config -> recall, precision,
       cost/run, time/run.
-  [ ] Add the benchmark to CI (a small version) so regressions fail the build.
+  [x] Add the benchmark to CI (a small version) so regressions fail the build.
+
+Result (2026-12-03, docs/evals.md): fixed-input eval on 8 BugShop screens:
+  "lean" config -36% input tokens/step (2,475 -> 1,590), same decision as
+  baseline on 8/8 screens, faster; now the default. Crawler precision
+  91% -> 100% (hang no longer also reported as slow). CI guards: tour, crawler,
+  lean prompt size. Not done: 5x full AI-agent runs (free-tier quota).
 
 Definition of done
   - A results table showing at least one real improvement, e.g.
@@ -694,10 +701,10 @@ Phase 1  Browser agent core               [x] done (Dec 2026)
 Phase 2  Bug detection + evidence         [~] built; live-agent benchmark pending
 Phase 3  API, queue, workers, DB          [x] done (Dec 2026)
 Phase 4  Dashboard + live view            [x] done (Dec 2026)
-Phase 5  Evals, cost, quality             [ ] not started
+Phase 5  Evals, cost, quality             [x] done (Dec 2026; full 5x AI runs pending quota)
 Phase 6  Security: safety + passive       [ ] not started
 Phase 7  Security: active + Juice Shop    [ ] not started
 Phase 8  Integrations + launch            [ ] not started
 
-Next step: Phase 5 (and the Phase 2 live-agent benchmark when quota allows).
+Next step: Phase 6 (and the full AI-agent benchmark runs when quota allows).
 ================================================================================

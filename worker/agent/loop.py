@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from worker.agent.actions import Action
+from worker.agent.config import DEFAULT_CONFIG, AgentConfig, prepare_screenshot, preset
 from worker.agent.llm import Decider, Decision, DecisionError
 from worker.agent.memory import Memory, page_key
 from worker.agent.prompts import SYSTEM_PROMPT, FakeData, user_message
@@ -38,15 +39,17 @@ def execute(session: BrowserSession, obs: Observation, action: Action) -> Action
                 url_before=obs.url,
                 url_after=obs.url,
             )
+    el = obs.element(action.element_id)
+    target = f'{page_key(obs.url)} "{el.name}"' if el else page_key(obs.url)
     match action.action:
         case "click":
-            return session.click(action.element_id)
+            return session.click(action.element_id, target=target)
         case "type":
-            return session.type_text(action.element_id, action.text or "")
+            return session.type_text(action.element_id, action.text or "", target=target)
         case "select":
-            return session.select(action.element_id, action.text or "")
+            return session.select(action.element_id, action.text or "", target=target)
         case "press":
-            return session.press(action.text or "Enter", action.element_id)
+            return session.press(action.text or "Enter", action.element_id, target=target)
         case "scroll":
             return session.scroll(action.text or "down")
         case "navigate":
@@ -102,6 +105,8 @@ class Explorer:
         check_mobile: bool = True,
         run_id: str | None = None,
         should_stop: Callable[[], bool] | None = None,
+        config: AgentConfig | None = None,
+        on_decide: Callable[[int, Observation, str, Memory, str | None], None] | None = None,
     ):
         self.session = session
         self.decider = decider
@@ -126,6 +131,8 @@ class Explorer:
         )
         self._new_findings: list[str] = []
         self.should_stop = should_stop  # e.g. the user pressed Stop in the dashboard
+        self.config = config or preset(DEFAULT_CONFIG)
+        self.on_decide = on_decide  # e.g. capture fixed observations for evals
 
     def _decide(self, state: str, obs: Observation, step: int, last: str | None, feedback: str | None) -> Decision:
         prompt = user_message(
@@ -138,8 +145,11 @@ class Explorer:
             max_steps=self.budget.max_steps,
             last_outcome=last,
             feedback=feedback,
+            config=self.config,
         )
-        return self.decider.decide(SYSTEM_PROMPT, prompt, obs.screenshot)
+        if self.on_decide and feedback is None:
+            self.on_decide(step, obs, state, self.memory, last)
+        return self.decider.decide(SYSTEM_PROMPT, prompt, prepare_screenshot(obs.screenshot, self.config))
 
     def _observe(self, retries: int = 5) -> Observation:
         """Look at the page; if nothing is interactive yet (slow or cold-starting server), wait and look again."""

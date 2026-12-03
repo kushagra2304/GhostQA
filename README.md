@@ -3,8 +3,9 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0, 1, 3 and 4 done; Phase 2 (bug detection) built, with the
-> detectors scoring 20/20 on BugShop and the live-agent benchmark pending.
+> **Status:** Phases 0-5 built. Detectors score 20/20 on BugShop; the agent now uses
+> **36% fewer tokens per step with the same decisions** ([docs/evals.md](docs/evals.md)).
+> Full AI-agent recall runs are pending (free-tier quota).
 
 | Watching a scan live | The report | One finding |
 |---|---|---|
@@ -157,6 +158,21 @@ steps to reproduce generated from the step log, and a fix hint. Output:
 python benchmarks/score.py --tour --bugs all --url http://localhost:3000      # detectors alone
 python benchmarks/score.py --explore --bugs all --url http://localhost:3000   # the real agent
 python benchmarks/score.py --run runs/<id> --bugs none                        # score a finished run
+```
+
+## Evals (Phase 5)
+
+[docs/evals.md](docs/evals.md) has the method and all numbers. Highlights:
+
+| Change | Measured how | Result |
+|---|---|---|
+| `lean` config (640px screenshot, compact element list, shorter memory) is the new default | Same 8 BugShop screens sent to the model under each config | input tokens/step **2,475 → 1,590 (−36%)**, same choice as before on 8/8 screens, 2.8s → 2.3s |
+| A hung page is reported once, not also as "slow" | Crawler baseline vs answer key | precision **91% → 100%** |
+| Traced actions name the page and element | Agent Doctor analysis | removes false "duplicate action" signals |
+
+```bash
+python benchmarks/fixed_eval.py capture && python benchmarks/fixed_eval.py run   # config comparison
+python benchmarks/score.py --explore --bugs all --repeat 5 --config lean          # full runs, mean and spread
 ```
 
 ## Benchmark target: BugShop

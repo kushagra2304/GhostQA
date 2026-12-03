@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import sys
 from datetime import datetime
 from fnmatch import fnmatch
@@ -132,7 +133,43 @@ def print_result(r: dict) -> None:
         print(f"  EXTRA   {t}")
 
 
-def run_explorer(url: str, *, tour: bool, max_steps: int, model: str | None, judge: bool) -> Path:
+RESULTS = ROOT / "benchmarks" / "results" / "runs.jsonl"
+
+
+def record(result: dict) -> None:
+    """Append every benchmark run to benchmarks/results/runs.jsonl (the history behind docs/evals.md)."""
+    RESULTS.parent.mkdir(parents=True, exist_ok=True)
+    with RESULTS.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(result) + "\n")
+
+
+def aggregate(results: list[dict]) -> dict:
+    """Mean over runs (thresholds are checked against the mean)."""
+    if len(results) == 1:
+        return results[0]
+    out = dict(results[-1])
+    for k in ("recall", "precision", "false_alarms", "llm_cost_usd", "steps", "minutes"):
+        vals = [r[k] for r in results if k in r]
+        if vals:
+            out[k] = statistics.mean(vals)
+    return out
+
+
+def print_aggregate(results: list[dict]) -> None:
+    print(f"\n=== {len(results)} runs ===")
+    for k in ("recall", "precision", "false_alarms", "steps", "llm_cost_usd", "minutes"):
+        vals = [r[k] for r in results if k in r]
+        if vals:
+            spread = statistics.stdev(vals) if len(vals) > 1 else 0.0
+            print(
+                f"  {k:<14} mean {statistics.mean(vals):.3f}  spread (sd) {spread:.3f}  min {min(vals):.3f}  "
+                f"max {max(vals):.3f}"
+            )
+
+
+def run_explorer(
+    url: str, *, tour: bool, max_steps: int, model: str | None, judge: bool, config: str | None = None
+) -> Path:
     sys.path.insert(0, str(ROOT))
     from worker.agent.llm import LLMFormJudge, OpenRouterDecider
     from worker.agent.loop import Explorer, explore
@@ -141,17 +178,31 @@ def run_explorer(url: str, *, tour: bool, max_steps: int, model: str | None, jud
     from worker.config import Budget, LLMSettings
 
     runs = ROOT / "runs"
+    from worker.agent.config import DEFAULT_CONFIG, preset
+
     if tour:
         sys.path.insert(0, str(ROOT / "benchmarks" / "bugshop"))
         from tour import TourDecider
 
         decider, form_judge = TourDecider(), None
+    elif model == "crawler":
+        from worker.agent.crawler import CrawlDecider
+
+        decider, form_judge = CrawlDecider(), None
     else:
         decider = OpenRouterDecider(LLMSettings.from_env(model))
         form_judge = LLMFormJudge(decider) if judge else None
     run_id = new_run_id(url)
     with BrowserSession(url, record_dir=runs / run_id) as session:
-        explorer = Explorer(session, decider, Budget(max_steps=max_steps), runs, judge=form_judge, run_id=run_id)
+        explorer = Explorer(
+            session,
+            decider,
+            Budget(max_steps=max_steps),
+            runs,
+            judge=form_judge,
+            run_id=run_id,
+            config=preset(config or DEFAULT_CONFIG),
+        )
         log = explore(url, explorer)
     print(f"{len(log.steps)} steps, stop: {log.stop_reason}, findings: {log.findings_count}")
     return log.dir
@@ -169,18 +220,36 @@ def main() -> int:
     parser.add_argument("--no-judge", action="store_true")
     parser.add_argument("--min-recall", type=float, help="exit 1 if recall is lower (BUGS=all)")
     parser.add_argument("--max-false-alarms", type=int, help="exit 1 if more false alarms (BUGS=none)")
+    parser.add_argument("--config", help="agent config preset (see worker/agent/config.py)")
+    parser.add_argument("--repeat", type=int, default=1, help="run N times and report mean and spread")
     args = parser.parse_args()
 
     if args.run:
-        run_dir = args.run
+        results = [score_run(args.run, args.bugs == "all")]
+        print_result(results[0])
     elif args.explore or args.tour:
-        run_dir = run_explorer(
-            args.url, tour=args.tour, max_steps=args.max_steps, model=args.model, judge=not args.no_judge
-        )
+        results = []
+        for i in range(args.repeat):
+            if args.repeat > 1:
+                print(f"\n=== run {i + 1} of {args.repeat} ===")
+            run_dir = run_explorer(
+                args.url,
+                tour=args.tour,
+                max_steps=args.max_steps,
+                model=args.model,
+                judge=not args.no_judge,
+                config=args.config,
+            )
+            r = score_run(run_dir, args.bugs == "all")
+            r["config"] = args.config or "default"
+            record(r)
+            print_result(r)
+            results.append(r)
+        if len(results) > 1:
+            print_aggregate(results)
     else:
         parser.error("give --run DIR, --explore or --tour")
-    result = score_run(run_dir, args.bugs == "all")
-    print_result(result)
+    result = aggregate(results)
     if args.min_recall is not None and result.get("recall", 1.0) < args.min_recall:
         return 1
     if args.max_false_alarms is not None and result.get("false_alarms", 0) > args.max_false_alarms:

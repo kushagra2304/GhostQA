@@ -138,10 +138,11 @@ class Element(BaseModel):
     in_viewport: bool = True
     options: list[str] | None = None
 
-    def describe(self) -> str:
+    def describe(self, compact: bool = False) -> str:
         """One line for the prompt, e.g. `[7] textbox "Email" (email, required) value="a@b.c"`."""
         bits = [f"[{self.id}] {self.role}"]
-        bits.append(f'"{self.name}"' if self.name else "(no label)")
+        name = self.name[:40] if compact else self.name
+        bits.append(f'"{name}"' if name else "(no label)")
         extra = [self.type] if self.role == "textbox" and self.type else []
         if self.required:
             extra.append("required")
@@ -149,7 +150,7 @@ class Element(BaseModel):
             extra.append("disabled")
         if self.checked is not None:
             extra.append("checked" if self.checked else "unchecked")
-        if not self.in_viewport:
+        if not self.in_viewport and not compact:
             extra.append("below fold")
         if extra:
             bits.append(f"({', '.join(extra)})")

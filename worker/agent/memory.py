@@ -87,9 +87,12 @@ class Memory:
     def exhausted_here(self, state: str) -> list[str]:
         return [sig for sig, n in self.tried[state].items() if n >= self.max_repeats]
 
-    def summary(self, state: str) -> str:
+    def summary(self, state: str, recent: int | None = None, max_pages: int | None = None) -> str:
+        pages = sorted(self.pages)
+        if max_pages is not None and len(pages) > max_pages:
+            pages = pages[:max_pages] + [f"... and {len(self.pages) - max_pages} more"]
         lines = [
-            f"Pages visited ({len(self.pages)}): " + ", ".join(sorted(self.pages)),
+            f"Pages visited ({len(self.pages)}): " + ", ".join(pages),
             f"Distinct screens seen: {len(self.states)}",
             "Flows completed: " + (", ".join(self.flows_done) or "none yet"),
         ]
@@ -99,9 +102,10 @@ class Memory:
         tried_here = self.tried.get(state)
         if tried_here:
             lines.append("Already tried on this screen: " + "; ".join(f"{s} (x{n})" for s, n in tried_here.items()))
-        if self.recent:
+        shown = list(self.recent)[-recent:] if recent is not None else list(self.recent)
+        if shown and recent != 0:
             lines.append("Recent steps:")
-            lines += [f"  {n.line()}" for n in self.recent]
+            lines += [f"  {n.line()}" for n in shown]
         if self.steps_since_new_state >= 5:
             lines.append(
                 f"WARNING: {self.steps_since_new_state} steps without reaching a new screen. "

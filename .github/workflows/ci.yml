@@ -103,6 +103,12 @@ jobs:
         run: python benchmarks/score.py --tour --bugs none --url http://localhost:3001 --max-false-alarms 0
         env:
           AGENT_DOCTOR_DISABLED: "1"
+      - name: Agent loop + detectors, no LLM (crawler baseline must not regress)
+        run: |
+          python benchmarks/score.py --explore --model crawler --bugs all --url http://localhost:3000 --max-steps 40 --min-recall 0.5
+          python benchmarks/score.py --explore --model crawler --bugs none --url http://localhost:3001 --max-steps 40 --max-false-alarms 0
+        env:
+          AGENT_DOCTOR_DISABLED: "1"
       - name: Server logs
         if: failure()
         run: tail -n 100 /tmp/bugshop-*.log

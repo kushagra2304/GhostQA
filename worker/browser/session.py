@@ -517,19 +517,21 @@ class BrowserSession:
         return self._perform(lambda: self.page.goto(url, wait_until="domcontentloaded"))
 
     @trace_tool(name="click")
-    def click(self, element_id: int) -> ActionOutcome:
+    def click(self, element_id: int, target: str | None = None) -> ActionOutcome:
+        # `target` (page + element label) is only for traces: element ids are renumbered on every page,
+        # so click(9) on two pages is not the same action, but click('/cart "Checkout"') twice is.
         return self._perform(lambda: self._locator(element_id).click(), element_id)
 
     @trace_tool(name="type")
-    def type_text(self, element_id: int, text: str) -> ActionOutcome:
+    def type_text(self, element_id: int, text: str, target: str | None = None) -> ActionOutcome:
         return self._perform(lambda: self._locator(element_id).fill(text))
 
     @trace_tool(name="select")
-    def select(self, element_id: int, option: str) -> ActionOutcome:
+    def select(self, element_id: int, option: str, target: str | None = None) -> ActionOutcome:
         return self._perform(lambda: self._locator(element_id).select_option(label=option))
 
     @trace_tool(name="press")
-    def press(self, key: str, element_id: int | None = None) -> ActionOutcome:
+    def press(self, key: str, element_id: int | None = None, target: str | None = None) -> ActionOutcome:
         if element_id is not None:
             return self._perform(lambda: self._locator(element_id).press(key), element_id if key == "Enter" else None)
         return self._perform(lambda: self.page.keyboard.press(key))

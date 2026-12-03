@@ -366,3 +366,19 @@ def test_repro_steps_from_the_step_log():
         'Press Tab in "Qty"',
         "Observe: Invalid value accepted",
     ]
+
+
+def test_slow_load_of_a_hung_page_is_not_reported_twice(tmp_path):
+    runner = DetectorRunner(FakeSession(), tmp_path, check_links=False, check_mobile=False)
+    nav = Action(action="navigate", url="/help", reason="r")
+    hang = ActionOutcome(
+        ok=True,
+        url_before=URL,
+        url_after="http://shop.test/help",
+        text_length=500,
+        duration_ms=8100,
+        requests=["GET /help -> pending"],
+    )
+    runner.on_step(1, obs(), nav, None, hang, [])
+    assert {f.detector for f in runner.findings.values()} == {"page_crash", "slow_page"}
+    assert [f.detector for f in runner.finish([], "http://shop.test")] == ["page_crash"]
