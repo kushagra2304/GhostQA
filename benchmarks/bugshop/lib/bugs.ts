@@ -1,6 +1,6 @@
 // Bug-flag registry for BugShop.
 //
-// Every planted bug has a stable id (BUG-01..BUG-20, SEC-01..SEC-07) and a key. Bugs are
+// Every planted bug has a stable id (BUG-01..BUG-20, SEC-01..SEC-11) and a key. Bugs are
 // switched on with the BUGS environment variable, read at request time:
 //
 //   BUGS=none                      -> clean app (default)
@@ -41,6 +41,11 @@ export const BUGS = [
   { id: "SEC-05", key: "leaked_secret_js" },
   { id: "SEC-06", key: "vulnerable_jquery" },
   { id: "SEC-07", key: "insecure_form" },
+  // Planted for the active checks (Phase 7).
+  { id: "SEC-08", key: "idor_orders" },
+  { id: "SEC-09", key: "exposed_env_file" },
+  { id: "SEC-10", key: "login_no_rate_limit" },
+  { id: "SEC-11", key: "cors_reflect_origin" },
 ] as const;
 
 export type BugKey = (typeof BUGS)[number]["key"];

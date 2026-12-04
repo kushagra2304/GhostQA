@@ -1,0 +1,10 @@
+# OWASP Juice Shop, a deliberately vulnerable app for testing security tools (Phase 7 benchmark).
+# Pinned so the scorecard in docs/benchmarks.md stays reproducible. Data resets on every restart.
+#   docker compose -f benchmarks/juice_shop/docker-compose.yml up -d
+#   python benchmarks/juice_shop/run.py
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:v20.5.0
+    container_name: ghostqa-juice-shop
+    ports:
+      - "3300:3000"

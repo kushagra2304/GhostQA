@@ -83,6 +83,14 @@ def main() -> int:
         expect(page.get_by_role("heading", name="BugShop demo")).to_be_visible()
         page.get_by_label("Explorer").select_option(args.model)
         if args.security:
+            # Two test accounts (BugShop's seeded users) for the access-control and login checks.
+            for label, user in [("user A", "alice@bugshop.test"), ("user B", "bob@bugshop.test")]:
+                # visible=True: Next keeps the previously opened project page mounted (hidden).
+                page.get_by_placeholder('Label, e.g. "user A"').filter(visible=True).fill(label)
+                page.get_by_placeholder("Username or email").filter(visible=True).fill(user)
+                page.get_by_placeholder("Password (stored encrypted)").filter(visible=True).fill("password123")
+                page.get_by_role("button", name="Add test account").filter(visible=True).click()
+                expect(page.get_by_text(user).filter(visible=True)).to_be_visible()
             page.get_by_role("radio", name="Bugs + security checks").check()
             page.get_by_label("I own this site or have written permission from its owner to test it.").check()
         page.get_by_label("Stop after this many actions").fill(str(args.steps))

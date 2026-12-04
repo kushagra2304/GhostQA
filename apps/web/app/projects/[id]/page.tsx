@@ -172,7 +172,7 @@ function NewScan({ project }: { project: Project }) {
                 <span className="block text-sm font-medium">Bugs + security checks</span>
                 <span className="text-sm text-muted-foreground">
                   {project.security_allowed
-                    ? "Also checks security headers, cookies, exposed secret keys, outdated libraries and unencrypted forms. Read-only: it never attacks the site."
+                    ? "Also checks security headers, cookies, exposed secret keys and files, outdated libraries, unencrypted forms and CORS. With two test accounts it also checks that one user cannot read another's data, and that wrong passwords are rate-limited. It never sends attacks or changes data."
                     : "Verify that you own this site first (see Security checks)."}
                 </span>
               </span>
@@ -182,6 +182,12 @@ function NewScan({ project }: { project: Project }) {
                 <input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
                 <span>I own this site or have written permission from its owner to test it.</span>
               </label>
+            )}
+            {mode === "security" && (
+              <p className="text-xs text-muted-foreground">
+                Access-control and login checks use the first two test accounts (user A, then user B). The login
+                check sends 15 wrong passwords for user A, so use a test account, never a real one.
+              </p>
             )}
           </fieldset>
           <div className="space-y-1.5">
@@ -257,7 +263,7 @@ function TestAccounts({ projectId }: { projectId: string }) {
         <CardTitle className="flex items-center gap-2">
           <KeyRound className="size-4" aria-hidden /> Test accounts
         </CardTitle>
-        <CardDescription>Optional. Logins GhostQA may use. Never use a real customer&apos;s account.</CardDescription>
+        <CardDescription>Optional. Logins GhostQA may use; security scans need two (user A and user B). Never use a real customer&apos;s account.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {accounts.length > 0 && (

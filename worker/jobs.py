@@ -47,6 +47,15 @@ def _action_target(step: StepRecord) -> str | None:
     return step.element or a.get("url") or a.get("text")
 
 
+def project_test_accounts(project) -> list:
+    """The project's first two test accounts (user A, user B), for the access-control checks."""
+    from ghostqa_api.security import decrypt_secret
+    from worker.security import Account
+
+    creds = sorted(project.credentials, key=lambda c: c.created_at)[:2]
+    return [Account(label=c.label, username=c.username, password=decrypt_secret(c.password_encrypted)) for c in creds]
+
+
 def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | None = None) -> str:
     """Run one scan end to end. Returns the final status. Dependencies are injectable for tests."""
     from worker.agent.loop import Explorer, explore
@@ -64,6 +73,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
             return "skipped"  # stopped before it started, or another worker has it
         run = db.get(Run, rid)
         base_url, model, mode = run.project.base_url, run.model, run.mode
+        accounts = project_test_accounts(run.project) if mode == "security" else []
         budget = Budget(max_steps=run.max_steps, max_cost_usd=run.max_cost_usd)
     events.publish(redis, rid, "status", {"status": RUNNING, "worker": WORKER_ID})
 
@@ -124,6 +134,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
                     judge=judge,
                     should_stop=lambda: events.stop_requested(redis, rid),
                     security=mode == "security",
+                    accounts=accounts,
                 )
                 log = explore(base_url, explorer)
             _upload_artifacts(storage, prefix, log.dir)
@@ -145,6 +156,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
                 pages_visited=len(log.pages_visited),
                 findings_count=log.findings_count,
                 llm_cost_usd=log.llm_cost_usd + log.judge_cost_usd,
+                notes=log.security_notes,
             )
         if not transition(db, rid, final, **fields):
             final = db.get(Run, rid).status  # e.g. the reaper already failed it

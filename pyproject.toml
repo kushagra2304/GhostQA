@@ -16,6 +16,9 @@ dependencies = [
     "agent-doctor-cli>=0.5",
     # platform (API + workers)
     "fastapi>=0.115",
+    # opentelemetry-api 1.46.0 breaks FastAPI's built-in telemetry: every request fails with a 500
+    # (TypeError in get_logger). Lift the pin once a fixed version is out.
+    "opentelemetry-api<1.46",
     "uvicorn[standard]>=0.30",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.2",

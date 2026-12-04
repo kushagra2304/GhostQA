@@ -71,7 +71,10 @@ class TourDecider:
     model = "scripted-tour"
 
     def __init__(self, tour=TOUR):
-        self.steps = list(tour)
+        # Fresh test data for every tour: with --repeat, a second run against the same BugShop
+        # must not sign up with an email that already exists (409).
+        fresh = uuid.uuid4().hex[:6]
+        self.steps = [(k, r, n, t.replace(TAG, fresh) if isinstance(t, str) else t) for k, r, n, t in tour]
 
     def decide(self, system: str, user: str, screenshot: bytes | None) -> Decision:
         if not self.steps:

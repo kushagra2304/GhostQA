@@ -359,6 +359,41 @@ def sec07(env: Env):
     return bool(insecure), insecure[0] if insecure else "no plain-HTTP form"
 
 
+def sec08(env: Env):
+    """Bob reads alice's order 1001 through the API."""
+    ctx = env.context()
+    res = ctx.request.post("/api/auth/login", data={"email": "bob@bugshop.test", "password": "password123"})
+    assert res.ok, f"bob login failed: {res.status}"
+    res = ctx.request.get("/api/orders/1001")
+    leaked = res.ok and res.json().get("order", {}).get("userId") == 1
+    return leaked, f"bob GET /api/orders/1001 -> {res.status}"
+
+
+def sec09(env: Env):
+    res = env.context().request.get("/.env")
+    exposed = res.ok and "DATABASE_URL=" in res.text()
+    return exposed, f"GET /.env -> {res.status}"
+
+
+def sec10(env: Env):
+    """Wrong passwords for a throwaway email (never a real account): is the 7th attempt still allowed?"""
+    ctx = env.context()
+    email = f"ghostqa+ratelimit-{uuid.uuid4().hex[:8]}@example.com"
+    statuses = [
+        ctx.request.post("/api/auth/login", data={"email": email, "password": "wrong-password"}).status
+        for _ in range(7)
+    ]
+    return 429 not in statuses, f"statuses {statuses}"
+
+
+def sec11(env: Env):
+    origin = "https://evil.example"
+    res = env.context().request.get("/api/products", headers={"Origin": origin})
+    h = res.headers
+    reflected = h.get("access-control-allow-origin") == origin and h.get("access-control-allow-credentials") == "true"
+    return reflected, f"Access-Control-Allow-Origin: {h.get('access-control-allow-origin', '(none)')}"
+
+
 CHECKS: dict[str, Callable[[Env], tuple[bool, str]]] = {
     f"BUG-{i:02d}": fn
     for i, fn in enumerate(
@@ -386,7 +421,10 @@ CHECKS: dict[str, Callable[[Env], tuple[bool, str]]] = {
         ],
         start=1,
     )
-} | {f"SEC-{i:02d}": fn for i, fn in enumerate([sec01, sec02, sec03, sec04, sec05, sec06, sec07], start=1)}
+} | {
+    f"SEC-{i:02d}": fn
+    for i, fn in enumerate([sec01, sec02, sec03, sec04, sec05, sec06, sec07, sec08, sec09, sec10, sec11], start=1)
+}
 
 
 PUBLIC_PAGES = [

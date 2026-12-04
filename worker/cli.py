@@ -70,8 +70,15 @@ def explore(
     security: bool = typer.Option(
         False,
         "--security",
-        help="Also run passive security checks. Local targets only; verify public sites in the app.",
+        help="Also run security checks. Local targets only; verify public sites in the app.",
     ),
+    account: list[str] = typer.Option(
+        None,
+        "--account",
+        help="Test account as EMAIL:PASSWORD. Give two (user A, then user B) for the access-control "
+        "and login rate-limit checks in --security mode.",
+    ),
+    login_path: str = typer.Option(None, help="Login page path, if GhostQA cannot find it (e.g. /#/login)."),
 ) -> None:
     """Explore a web app on its own, detect bugs, and save findings with evidence."""
     from worker import tracing
@@ -81,6 +88,7 @@ def explore(
     from worker.agent.loop import explore as traced_explore
     from worker.agent.runlog import new_run_id
     from worker.browser.session import BrowserSession
+    from worker.security import Account
 
     if urlparse(url).scheme not in ("http", "https"):
         raise typer.BadParameter("URL must start with http:// or https://")
@@ -96,6 +104,13 @@ def explore(
                 fg="red",
             )
             raise typer.Exit(2)
+
+    accounts = []
+    for i, raw in enumerate(account or []):
+        user, sep, password = raw.partition(":")
+        if not sep or not user or not password:
+            raise typer.BadParameter("--account must look like EMAIL:PASSWORD")
+        accounts.append(Account(label=f"user {'AB'[i] if i < 2 else i + 1}", username=user, password=password))
 
     try:
         decider = OpenRouterDecider(LLMSettings.from_env(model))
@@ -121,6 +136,8 @@ def explore(
             judge=LLMFormJudge(decider) if (detect and judge) else None,
             config=preset(config or DEFAULT_CONFIG),
             security=security,
+            accounts=accounts,
+            login_path=login_path,
         )
         typer.echo(f"Test data: {explorer.data.email} / {explorer.data.password}\n")
         log = traced_explore(url, explorer)
@@ -140,6 +157,8 @@ def explore(
         by = ", ".join(f"{n} {d}" for d, n in sorted(log.findings_by_detector.items())) or "none"
         typer.secho(f"  findings: {log.findings_count} ({by})", bold=True)
         typer.echo(f"  report: {log.dir / 'findings.md'}")
+        for note in log.security_notes:
+            typer.secho(f"  security note: {note}", fg="yellow")
     typer.echo(f"  log: {log.dir / 'run.json'}")
     if tracing.ENABLED and trace:
         typer.echo("  trace: agent-doctor show last   |   agent-doctor analyze last")

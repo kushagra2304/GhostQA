@@ -605,17 +605,17 @@ PHASE 7 - SECURITY MODE PART 2: ACTIVE CHECKS + JUICE SHOP         (Week 8)
 Goal: the hard, impressive checks, still safe and bounded.
 
 Tasks
-  [ ] S5 Broken access control (IDOR) with two test accounts:
+  [x] S5 Broken access control (IDOR) with two test accounts:
         1. Log in as A, explore, record requests that return A's private
            objects (orders, profile, invoices) and their ids.
         2. Log in as B, replay those exact requests.
         3. If B gets A's data -> critical finding with both requests as
            evidence.
-  [ ] S4 Exposed files/pages from a small fixed path list.
-  [ ] S6 Rate-limit check on login with a capped number of attempts against
+  [x] S4 Exposed files/pages from a small fixed path list.
+  [x] S6 Rate-limit check on login with a capped number of attempts against
       the TEST account only.
-  [ ] S7 CORS check.
-  [ ] Run against OWASP Juice Shop in Docker; record which categories were
+  [x] S7 CORS check.
+  [x] Run against OWASP Juice Shop in Docker; record which categories were
       found, missed, and any false alarms in docs/benchmarks.md.
 
 Definition of done
@@ -709,8 +709,8 @@ Phase 3  API, queue, workers, DB          [x] done (Dec 2026)
 Phase 4  Dashboard + live view            [x] done (Dec 2026)
 Phase 5  Evals, cost, quality             [x] done (Dec 2026; full 5x AI runs pending quota)
 Phase 6  Security: safety + passive       [x] done (Dec 2026)
-Phase 7  Security: active + Juice Shop    [ ] not started
+Phase 7  Security: active + Juice Shop    [x] done (Dec 2026)
 Phase 8  Integrations + launch            [ ] not started
 
-Next step: Phase 7 (and the full AI-agent benchmark runs when quota allows).
+Next step: Phase 8 (and the full AI-agent benchmark runs when quota allows).
 ================================================================================

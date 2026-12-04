@@ -44,6 +44,7 @@ export type Run = {
   worker_id: string | null;
   stop_requested: boolean;
   retry_of: string | null;
+  notes: string[] | null;
 };
 export type Step = {
   index: number;

@@ -23,6 +23,10 @@ export const DETECTOR_LABELS: Record<string, { label: string; explain: string }>
   insecure_form: { label: "Form sends data unencrypted", explain: "What people type travels over plain HTTP." },
   mixed_content: { label: "Mixed content", explain: "A secure page loads files over plain HTTP." },
   site_not_https: { label: "No HTTPS", explain: "The whole site is unencrypted." },
+  idor: { label: "Broken access control", explain: "One user can read another user's private data by changing an id." },
+  exposed_file: { label: "Exposed file", explain: "A private file is downloadable by anyone." },
+  no_rate_limit: { label: "No login rate limit", explain: "Passwords can be guessed without limit." },
+  cors_misconfig: { label: "Unsafe CORS", explain: "Other websites can read users' data through the API." },
 };
 
 export const STACK_LABELS: Record<string, string> = {
@@ -42,6 +46,14 @@ export const SEVERITY: Record<Severity, { label: string; explain: string; classN
   high: { label: "High", explain: "A serious problem many users will hit.", className: "bg-orange-500 text-white", order: 1 },
   medium: { label: "Medium", explain: "Annoying or confusing, but users can work around it.", className: "bg-amber-200 text-amber-950", order: 2 },
   low: { label: "Low", explain: "Minor; fix when convenient.", className: "bg-slate-200 text-slate-800", order: 3 },
+};
+
+// The same levels, explained for security findings.
+export const SECURITY_SEVERITY: Record<Severity, string> = {
+  critical: "Attackers can read or change other people's data. Fix first.",
+  high: "A serious weakness that is easy to exploit.",
+  medium: "Makes attacks easier or more damaging.",
+  low: "Hardening; fix when convenient.",
 };
 
 export const STATUS: Record<RunStatus, { label: string; className: string }> = {

@@ -19,7 +19,7 @@ from worker.browser.session import ActionOutcome, BrowserSession, Observation, P
 from worker.config import Budget
 from worker.detectors import DetectorRunner
 from worker.detectors.forms import FormJudge
-from worker.security import SecurityScanner
+from worker.security import Account, SecurityScanner
 from worker.tracing import trace_run
 
 DEFAULT_GOAL = "Explore this web app like a real user and exercise its main flows end to end."
@@ -109,6 +109,8 @@ class Explorer:
         config: AgentConfig | None = None,
         on_decide: Callable[[int, Observation, str, Memory, str | None], None] | None = None,
         security: bool = False,
+        accounts: list[Account] | None = None,
+        login_path: str | None = None,
     ):
         self.session = session
         self.decider = decider
@@ -134,7 +136,7 @@ class Explorer:
                 judge=judge,
                 check_links=check_links,
                 check_mobile=check_mobile,
-                security=SecurityScanner(session) if security else None,
+                security=SecurityScanner(session, accounts=accounts, login_path=login_path) if security else None,
             )
             if detect
             else None
@@ -294,6 +296,8 @@ class Explorer:
             findings = self.detectors.finish(log.steps, self.session.base_url)
             log.findings_count = len(findings)
             log.findings_by_detector = dict(Counter(f.detector for f in findings))
+            if self.detectors.security:
+                log.security_notes = self.detectors.security.notes
         if self.judge is not None:
             log.judge_cost_usd = round(getattr(self.judge, "cost_usd", 0.0), 6)
         log.finished_at = now_iso()

@@ -76,6 +76,23 @@ def test_credentials_are_encrypted_and_never_returned(env):
         assert stored.password_encrypted != "s3cret!" and decrypt_secret(stored.password_encrypted) == "s3cret!"
 
 
+def test_worker_gets_the_first_two_test_accounts_decrypted(env):
+    from ghostqa_api.models import Project
+    from worker.jobs import project_test_accounts
+
+    auth = signup(env.client)
+    p = make_project(env.client, auth)
+    for label, user in [("user A", "a@shop.test"), ("user B", "b@shop.test"), ("spare", "c@shop.test")]:
+        body = {"label": label, "username": user, "password": f"pw-{label}"}
+        env.client.post(f"/projects/{p['id']}/credentials", json=body, headers=auth)
+    with env.sessions() as db:
+        accounts = project_test_accounts(db.get(Project, uuid.UUID(p["id"])))
+    assert [(a.label, a.username, a.password) for a in accounts] == [
+        ("user A", "a@shop.test", "pw-user A"),
+        ("user B", "b@shop.test", "pw-user B"),
+    ]
+
+
 # --- runs through the API ----------------------------------------------------------
 
 

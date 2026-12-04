@@ -61,6 +61,7 @@ class SecurityCapture:
     scripts: dict[str, str] = field(default_factory=dict)  # url -> body (any origin: the browser ran it)
     pages: dict[str, str] = field(default_factory=dict)  # same-origin HTML (inline scripts)
     insecure_requests: list[tuple[str, str]] = field(default_factory=list)  # (page, http:// resource)
+    api_urls: dict[str, int] = field(default_factory=dict)  # same-origin fetch/XHR URL -> status
 
 
 @dataclass
@@ -339,6 +340,8 @@ class BrowserSession:
                 self.captured.cookies += [(response.url, c) for c in cookies]
                 if request.resource_type == "document" and request.method == "GET":
                     self.captured.documents.append((response.url, response.status, dict(response.headers)))
+                if request.resource_type in ("fetch", "xhr") and len(self.captured.api_urls) < 200:
+                    self.captured.api_urls.setdefault(response.url, response.status)
             if request.resource_type == "script" and response.ok and len(self.captured.scripts) < MAX_SCRIPTS:
                 body = response.body()
                 if len(body) <= MAX_SCRIPT_BYTES:
@@ -460,14 +463,42 @@ class BrowserSession:
     def check_link(self, path: str) -> int | None:
         """HTTP status of a same-site link, using the session's cookies. None if it timed out."""
         url = self.resolve(path)
-        wait = MIN_PROBE_INTERVAL_S - (time.monotonic() - self._last_probe)
-        if wait > 0:
-            time.sleep(wait)
-        self._last_probe = time.monotonic()
+        if not self.spend_request():
+            return None
         try:
             return self._context.request.get(url, timeout=10_000, max_redirects=5).status
         except PlaywrightError:
             return None
+
+    def spend_request(self) -> bool:
+        """Pace and count one request GhostQA sends itself (link checks, active security checks).
+
+        These do not pass through the browser's router, so they are counted here against the
+        same per-run cap (R4). False once the cap is reached: do not send it.
+        """
+        if self.request_count >= self.max_requests:
+            if not self.request_cap_reached:
+                self._record("request_cap", f"stopped sending requests: per-run cap of {self.max_requests}")
+            self.request_cap_reached = True
+            return False
+        wait = MIN_PROBE_INTERVAL_S - (time.monotonic() - self._last_probe)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_probe = time.monotonic()
+        self.request_count += 1
+        return True
+
+    def isolated_context(self) -> BrowserContext:
+        """A fresh browser context (no cookies) under the same guards: same-origin only, request cap."""
+        ctx = self._browser.new_context(viewport=self.viewport)
+        ctx.set_default_timeout(ACTION_TIMEOUT_MS)
+        ctx.set_default_navigation_timeout(NAV_TIMEOUT_MS)
+        ctx.route("**/*", self._guard_navigation)
+        return ctx
+
+    def api_client(self):
+        """A cookie-less HTTP client for logged-out probes. Count each request with spend_request()."""
+        return self._pw.request.new_context(ignore_https_errors=False)
 
     def mobile_check(self, url: str) -> tuple[dict, bytes]:
         """Render `url` at phone width in a separate tab with the same cookies.

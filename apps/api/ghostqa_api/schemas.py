@@ -146,6 +146,7 @@ class RunOut(ORM):
     heartbeat_at: datetime | None
     stop_requested: bool
     retry_of: uuid.UUID | None
+    notes: list[str] | None = None  # e.g. security checks skipped, and why
 
 
 class StepOut(ORM):

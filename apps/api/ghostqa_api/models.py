@@ -86,6 +86,7 @@ class Run(Base):
     stop_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     retry_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
     artifacts_prefix: Mapped[str | None] = mapped_column(String(300))  # storage key prefix for video, HAR, ...
+    notes: Mapped[list] = mapped_column(JSON, default=list)  # e.g. security checks skipped, and why
 
     project: Mapped[Project] = relationship(back_populates="runs")
     steps: Mapped[list[Step]] = relationship(back_populates="run", cascade="all, delete-orphan", order_by="Step.index")

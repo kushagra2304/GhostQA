@@ -274,12 +274,52 @@ security_bugs:
     signal: Form "Early access" posts an email address to http://partners.bugshop-mail.example (plain HTTP).
     match: { text: "http://partners.bugshop-mail.example" }
 
+  # Active checks (Phase 7): need two test accounts (alice and bob) and send a few
+  # read-only or capped requests of their own.
+  - id: SEC-08
+    key: idor_orders
+    check: S5
+    type: idor
+    severity: critical
+    page: /orders/<id> (API GET /api/orders/<id>)
+    signal: Logged in as bob, GET /api/orders/1001 returns alice's order (any logged-in user can read any order).
+    match: { text: /api/orders/ }
+
+  - id: SEC-09
+    key: exposed_env_file
+    check: S4
+    type: exposed_file
+    severity: high
+    page: /.env
+    signal: GET /.env returns the server's settings file (database URL, session secret).
+    match: { element: /.env }
+
+  - id: SEC-10
+    key: login_no_rate_limit
+    check: S6
+    type: no_rate_limit
+    severity: medium
+    page: /login (API POST /api/auth/login)
+    signal: 15 wrong passwords in a row for one account all get 401; none is blocked or slowed.
+    match: { text: /api/auth/login }
+
+  - id: SEC-11
+    key: cors_reflect_origin
+    check: S7
+    type: cors_misconfig
+    severity: high
+    page: /api/*
+    signal: The API echoes any Origin in Access-Control-Allow-Origin together with Access-Control-Allow-Credentials true.
+    match: {}
+
 # Behaviour that is correct and must NOT be reported (false-alarm traps).
 not_bugs:
   - Logging in with a wrong password responds 401 and shows "Incorrect email or password."
   - Signing up with an email that already exists responds 409.
   - An invalid coupon code responds 400 and shows "This coupon code is not valid."
   - Cart, checkout, orders and profile ask you to log in when logged out.
-  - /orders/<id> of another user's order shows "Order not found." (404).
+  - /orders/<id> of another user's order shows "Order not found." (404), also through the API.
+  - After 5 wrong passwords for one email within a minute, login answers 429 "Too many attempts".
+  - GET /.env is a normal 404 page; the API sends no CORS headers (same-origin only).
   - Clean BugShop sends CSP, X-Frame-Options, nosniff and an HttpOnly SameSite session cookie; over
     http://localhost it cannot send HSTS or Secure cookies, and that is not a finding for local targets.

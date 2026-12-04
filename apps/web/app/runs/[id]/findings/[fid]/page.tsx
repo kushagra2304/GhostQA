@@ -9,7 +9,7 @@ import { ErrorNote, PageTitle, SeverityBadge } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, apiUrl, type Finding, type FindingStatus, type RunFiles } from "@/lib/api";
-import { DETECTOR_LABELS, detectorLabel, SEVERITY, STACK_LABELS } from "@/lib/labels";
+import { DETECTOR_LABELS, detectorLabel, SECURITY_SEVERITY, SEVERITY, STACK_LABELS } from "@/lib/labels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function FindingPage() {
@@ -108,7 +108,9 @@ function FindingView() {
             <CardHeader>
               <CardTitle>What happened</CardTitle>
               <CardDescription>
-                {SEVERITY[finding.severity].label}: {SEVERITY[finding.severity].explain} {DETECTOR_LABELS[finding.type]?.explain}
+                {SEVERITY[finding.severity].label}:{" "}
+                {finding.category === "security" ? SECURITY_SEVERITY[finding.severity] : SEVERITY[finding.severity].explain}{" "}
+                {DETECTOR_LABELS[finding.type]?.explain}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

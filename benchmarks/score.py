@@ -225,6 +225,16 @@ def print_security(s: dict, bugs_on: bool) -> None:
         print(f"  EXTRA   {t}")
 
 
+def bugshop_accounts():
+    """BugShop's two seeded test accounts (lib/store.ts): user A owns order 1001, user B owns 1002."""
+    from worker.security import Account
+
+    return [
+        Account("user A", "alice@bugshop.test", "password123"),
+        Account("user B", "bob@bugshop.test", "password123"),
+    ]
+
+
 def run_explorer(
     url: str,
     *,
@@ -268,9 +278,12 @@ def run_explorer(
             run_id=run_id,
             config=preset(config or DEFAULT_CONFIG),
             security=security,
+            accounts=bugshop_accounts() if security else None,
         )
         log = explore(url, explorer)
     print(f"{len(log.steps)} steps, stop: {log.stop_reason}, findings: {log.findings_count}")
+    for note in log.security_notes:
+        print(f"security note: {note}")
     return log.dir
 
 

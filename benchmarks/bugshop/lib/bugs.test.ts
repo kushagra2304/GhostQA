@@ -4,7 +4,7 @@ import { BUGS, parseBugs } from "./bugs.ts";
 
 test("20 QA bugs and 7 security issues, unique ids and keys", () => {
   assert.equal(BUGS.filter((b) => b.id.startsWith("BUG-")).length, 20);
-  assert.equal(BUGS.filter((b) => b.id.startsWith("SEC-")).length, 7);
+  assert.equal(BUGS.filter((b) => b.id.startsWith("SEC-")).length, 11);
   assert.equal(new Set(BUGS.map((b) => b.id)).size, BUGS.length);
   assert.equal(new Set(BUGS.map((b) => b.key)).size, BUGS.length);
 });

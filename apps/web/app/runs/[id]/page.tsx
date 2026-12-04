@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Download, FileText, RotateCcw, Square, Video } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Download, FileText, Info, RotateCcw, Square, Video } from "lucide-react";
 import { RequireAuth } from "@/components/auth";
 import { ErrorNote, PageTitle, SeverityBadge, Stat, StatusBadge } from "@/components/shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -265,6 +265,19 @@ function Report({ run, project }: { run: Run; project: Project | null }) {
           <AlertTriangle />
           <AlertTitle>The scan did not finish</AlertTitle>
           <AlertDescription>{run.error ?? "Unknown error."} Results below cover what it reached.</AlertDescription>
+        </Alert>
+      )}
+      {run.notes && run.notes.length > 0 && (
+        <Alert>
+          <Info />
+          <AlertTitle>Some checks were skipped</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc space-y-0.5 pl-4">
+              {run.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          </AlertDescription>
         </Alert>
       )}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">

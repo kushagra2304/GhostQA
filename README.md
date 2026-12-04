@@ -3,7 +3,8 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0-6 built. Detectors score 20/20 on BugShop; the agent now uses
+> **Status:** Phases 0-7 built. Detectors score 20/20 on BugShop, security mode 11/11, and on
+> OWASP Juice Shop it finds broken access control between two users ([docs/benchmarks.md](docs/benchmarks.md)). The agent uses
 > **36% fewer tokens per step with the same decisions** ([docs/evals.md](docs/evals.md)).
 > Full AI-agent recall runs are pending (free-tier quota).
 
@@ -160,23 +161,40 @@ python benchmarks/score.py --explore --bugs all --url http://localhost:3000   # 
 python benchmarks/score.py --run runs/<id> --bugs none                        # score a finished run
 ```
 
-## Security mode (Phase 6)
+## Security mode (Phases 6-7)
 
 Only on sites you have proven you own (DNS TXT record or `.well-known` file; localhost and
-private networks are exempt), and only after confirming you have permission. Passive: it reads
-what the browser already received while exploring and never attacks the site.
+private networks are exempt), and only after confirming you have permission. It never sends
+attack payloads and never changes data.
 
 | Check | Looks for |
 |---|---|
 | S1 headers | missing Content-Security-Policy, clickjacking protection, nosniff, HSTS (HTTPS sites) |
 | S2 cookies | session cookies without HttpOnly / SameSite (/ Secure on HTTPS) |
 | S3 secrets | Stripe, AWS, OpenAI, Anthropic, GitHub, Slack keys and private keys in served JS/HTML (stored redacted) |
+| S4 exposed files | `.env`, `.git`, database dumps, backups, directory listings, `/metrics`, API docs (checked by content, so app pages that answer 200 for any path are not reported) |
+| **S5 access control** | **with two test accounts: logs in as A, records A's private API calls (`/api/orders/1001`), replays them as B and logged out. If B gets A's data: critical IDOR finding with all three requests as evidence** |
+| S6 login rate limit | 15 wrong passwords for test account A; reported if none is blocked or slowed |
+| S7 CORS | the API echoes any Origin with credentials allowed |
 | S8 libraries | jQuery, lodash, moment, Bootstrap, AngularJS, Vue, Handlebars, DOMPurify versions with known CVEs ([OSV.dev](https://osv.dev)), with the minimum safe version |
 | S9 plain HTTP | forms that post over HTTP (or to another site), mixed content, public sites without HTTPS |
 
 Every security finding says why it matters and gives the fix for **Next.js, Express,
-Django/FastAPI and Nginx**. On BugShop (7 planted issues): **7/7 found, 100% precision,
-0 false alarms on the clean app**. How each safety rule is enforced: [docs/safety.md](docs/safety.md).
+Django/FastAPI and Nginx**. Results ([docs/benchmarks.md](docs/benchmarks.md)):
+
+- **BugShop** (11 planted issues): 11/11 found, 100% precision, 0 false alarms on the clean
+  app. The IDOR was found in 5 out of 5 runs.
+- **OWASP Juice Shop**: correct findings in 5 of 16 vulnerability categories, 0 false alarms. Two
+  were confirmed by Juice Shop's own challenge tracker ("View Basket", "Exposed Metrics"). The
+  misses are written down too.
+
+```bash
+ghostqa explore http://localhost:3000 --security \
+  --account alice@bugshop.test:password123 --account bob@bugshop.test:password123
+python benchmarks/juice_shop/run.py     # after: docker compose -f benchmarks/juice_shop/docker-compose.yml up -d
+```
+
+How each safety rule is enforced: [docs/safety.md](docs/safety.md).
 
 ## Evals (Phase 5)
 
