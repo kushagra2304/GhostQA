@@ -205,6 +205,11 @@ class BrowserSession:
             raise ValueError(f"not an http(s) URL: {base_url}")
         self.base_url = base_url
         self.origin = f"{parsed.scheme}://{parsed.netloc}"
+        # Hosted service: the scan browser must not reach the server's own network (SSRF).
+        from worker.security.targets import hosted, is_private_url  # (worker.security imports this module)
+
+        self._is_private_url = is_private_url
+        self.block_private = hosted() and not is_private_url(base_url)
         # Safety rules R3/R4: a hard cap on requests to the target per run.
         self.max_requests = max_requests
         self.request_count = 0
@@ -296,6 +301,10 @@ class BrowserSession:
         if request.is_navigation_request() and not self._same_origin(request.url):
             self._record("blocked_navigation", f"blocked navigation to another site: {request.url}")
             route.fulfill(status=204, body="")  # 204 keeps the browser on the current page
+            return
+        if self.block_private and not self._same_origin(request.url) and self._is_private_url(request.url):
+            self._record("blocked_private", f"blocked a request to a private address: {request.url}")
+            route.abort("blockedbyclient")
             return
         if self._same_origin(request.url):
             self.request_count += 1

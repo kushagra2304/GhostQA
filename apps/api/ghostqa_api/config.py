@@ -31,6 +31,8 @@ class Settings:
     heartbeat_s: int
     stale_after_s: int  # a running run with no heartbeat for this long is marked failed
     queue_name: str
+    dashboard_url: str  # for links in GitHub issues
+    public_api_url: str  # signed file links outside the dashboard (GitHub issues)
 
 
 @lru_cache
@@ -55,4 +57,6 @@ def get_settings() -> Settings:
         heartbeat_s=int(os.environ.get("GHOSTQA_HEARTBEAT_S", "10")),
         stale_after_s=int(os.environ.get("GHOSTQA_STALE_AFTER_S", "45")),
         queue_name=os.environ.get("GHOSTQA_QUEUE", "ghostqa"),
+        dashboard_url=os.environ.get("GHOSTQA_DASHBOARD_URL", "http://localhost:3200").rstrip("/"),
+        public_api_url=os.environ.get("GHOSTQA_PUBLIC_API_URL", "http://localhost:8100").rstrip("/"),
     )

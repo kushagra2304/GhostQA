@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, getToken, setToken, type User } from "@/lib/api";
+import { api, getToken, isDemoSession, setToken, type User } from "@/lib/api";
 
 type AuthState = {
   user: User | null;
   ready: boolean;
+  demo: boolean; // the public demo's read-only session
   signIn: (token: string) => Promise<void>;
   signOut: () => void;
 };
@@ -52,7 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  return <AuthContext.Provider value={{ user, ready, signIn, signOut }}>{children}</AuthContext.Provider>;
+  const demo = Boolean(user) && isDemoSession();
+  return <AuthContext.Provider value={{ user, ready, demo, signIn, signOut }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {

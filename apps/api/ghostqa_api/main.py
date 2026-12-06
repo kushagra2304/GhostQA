@@ -12,6 +12,7 @@ from sqlalchemy import text
 from ghostqa_api import events
 from ghostqa_api.config import get_settings
 from ghostqa_api.db import get_engine, session_factory
+from ghostqa_api.demo import router as demo_router
 from ghostqa_api.files import router as files_router
 from ghostqa_api.live import router as live_router
 from ghostqa_api.queue import get_redis
@@ -51,6 +52,7 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(files_router)
 app.include_router(live_router)
+app.include_router(demo_router)
 
 
 @app.get("/health", tags=["meta"])

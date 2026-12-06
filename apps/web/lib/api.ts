@@ -11,7 +11,19 @@ export type Project = {
   verified: boolean;
   security_allowed: boolean;
   created_at: string;
+  github_repo: string | null;
+  github_connected: boolean;
+  github_repo_private: boolean | null;
 };
+export type GitHubIssue = {
+  repo: string;
+  title: string;
+  body: string;
+  prefill_url: string;
+  can_create: boolean;
+  warning: string | null;
+};
+export type DemoInfo = { enabled: boolean; target: string | null; model: string | null; max_steps: number | null };
 export type Verification = {
   verified: boolean;
   verified_at: string | null;
@@ -119,6 +131,18 @@ export function getToken(): string | null {
 export function setToken(token: string | null) {
   if (token) window.localStorage.setItem(TOKEN_KEY, token);
   else window.localStorage.removeItem(TOKEN_KEY);
+}
+
+/** True when signed in with the public demo's read-only token. */
+export function isDemoSession(): boolean {
+  const token = getToken();
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return payload.scope === "demo";
+  } catch {
+    return false;
+  }
 }
 
 /** Absolute URL for a path the API returned (signed file links are relative). */

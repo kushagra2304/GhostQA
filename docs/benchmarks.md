@@ -37,6 +37,16 @@ what the browser received, and the active checks log in with the two test accoun
 - CI runs the tour in both modes and fails on any security miss or false alarm. The active checks
   are also tested end to end against a tiny two-user shop in `tests/test_active_security.py`.
 
+## The public demo (2026-12-06)
+
+What a visitor sees on `/demo`: the no-AI crawler, at most 40 steps, BugShop with every bug on. These
+are not recall numbers (the crawler cannot log in, check out or fill forms), only what the demo shows.
+
+| Demo scan | Time | Findings |
+|---|---|---|
+| Find bugs (QA) | 94 s, first step after ~35 s | 10: a page that never loads, a 500 from the reviews API, broken links and images, JavaScript errors, a page too wide for phones |
+| Find security holes | 3 min | 20, including **10 of the 11 planted security holes**: the IDOR (alice's order read by bob), the leaked Stripe key, `/.env`, unsafe CORS, no login rate limit, jQuery 1.12.4, a form posting over plain HTTP, missing headers. Missed: the session cookie readable by scripts (SEC-04), because the crawler never logs in, so it never receives that cookie (the access-control check logs in in its own browser context) |
+
 ## OWASP Juice Shop scorecard (v20.5.0, 2026-12-04)
 
 ```

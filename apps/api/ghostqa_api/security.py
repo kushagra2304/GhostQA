@@ -31,18 +31,28 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(candidate.hex(), digest)
 
 
-def create_token(user_id: uuid.UUID) -> str:
+DEMO_SCOPE = "demo"  # the public demo's visitors: read-only
+
+
+def create_token(user_id: uuid.UUID, scope: str | None = None, ttl_hours: int | None = None) -> str:
     s = get_settings()
-    payload = {"sub": str(user_id), "exp": datetime.now(UTC) + timedelta(hours=s.token_ttl_hours)}
+    payload = {"sub": str(user_id), "exp": datetime.now(UTC) + timedelta(hours=ttl_hours or s.token_ttl_hours)}
+    if scope:
+        payload["scope"] = scope
     return jwt.encode(payload, s.jwt_secret, algorithm=ALGORITHM)
 
 
-def read_token(token: str) -> uuid.UUID | None:
+def read_token_claims(token: str) -> tuple[uuid.UUID, str | None] | None:
     try:
         payload = jwt.decode(token, get_settings().jwt_secret, algorithms=[ALGORITHM])
-        return uuid.UUID(payload["sub"])
+        return uuid.UUID(payload["sub"]), payload.get("scope")
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
+
+
+def read_token(token: str) -> uuid.UUID | None:
+    claims = read_token_claims(token)
+    return claims[0] if claims else None
 
 
 def encrypt_secret(value: str) -> str:

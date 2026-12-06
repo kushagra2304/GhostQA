@@ -11,7 +11,7 @@ import type { RunStatus, Severity } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function AppHeader() {
-  const { user, signOut } = useAuth();
+  const { user, demo, signOut } = useAuth();
   const router = useRouter();
   return (
     <header className="border-b bg-background print:hidden">
@@ -25,17 +25,39 @@ export function AppHeader() {
             <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
               Projects
             </Link>
-            <span className="ml-auto text-sm text-muted-foreground">{user.name}</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                signOut();
-                router.push("/login");
-              }}
-            >
-              Log out
-            </Button>
+            {demo ? (
+              <>
+                <Link href="/demo" className="text-sm text-muted-foreground hover:text-foreground">
+                  Demo
+                </Link>
+                <Badge variant="secondary" className="ml-auto">
+                  Public demo · read-only
+                </Badge>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    signOut();
+                    router.push("/register");
+                  }}
+                >
+                  Sign up to scan your site
+                </Button>
+              </>
+            ) : (
+              <>
+                <span className="ml-auto text-sm text-muted-foreground">{user.name}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    signOut();
+                    router.push("/login");
+                  }}
+                >
+                  Log out
+                </Button>
+              </>
+            )}
           </>
         )}
       </div>

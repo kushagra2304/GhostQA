@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, KeyRound, Play, ShieldCheck, Trash2 } from "lucide-react";
-import { RequireAuth } from "@/components/auth";
+import { BadgeCheck, GitBranch, KeyRound, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { RequireAuth, useAuth } from "@/components/auth";
 import { ErrorNote, PageTitle, StatusBadge } from "@/components/shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +28,7 @@ function ProjectView() {
   const [project, setProject] = useState<Project | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const { demo } = useAuth();
 
   const load = useCallback(async () => {
     try {
@@ -57,13 +58,33 @@ function ProjectView() {
           </a>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <NewScan project={project} />
-        <div className="space-y-6">
-          <SecurityAccess project={project} onChange={load} />
-          <TestAccounts projectId={project.id} />
+      {demo ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>This is the public demo</CardTitle>
+            <CardDescription>
+              Visitors can watch scans and read reports, but not change anything.{" "}
+              <Link href="/demo" className="underline">
+                Start another demo scan
+              </Link>{" "}
+              or{" "}
+              <Link href="/register" className="underline">
+                sign up
+              </Link>{" "}
+              to scan your own site.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+          <NewScan project={project} />
+          <div className="space-y-6">
+            <SecurityAccess project={project} onChange={load} />
+            <TestAccounts projectId={project.id} />
+            <GitHubSettings project={project} onChange={setProject} />
+          </div>
         </div>
-      </div>
+      )}
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>Scan history</CardTitle>
@@ -361,6 +382,79 @@ function SecurityAccess({ project, onChange }: { project: Project; onChange: () 
           </>
         )}
         <ErrorNote error={error} />
+      </CardContent>
+    </Card>
+  );
+}
+
+function GitHubSettings({ project, onChange }: { project: Project; onChange: (p: Project) => void }) {
+  const [repo, setRepo] = useState(project.github_repo ?? "");
+  const [token, setToken] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      onChange(await api<Project>(`/projects/${project.id}/github`, { method: "PUT", json: { repo, token: token || null } }));
+      setToken("");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnect() {
+    onChange(await api<Project>(`/projects/${project.id}/github`, { method: "DELETE" }));
+    setRepo("");
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <GitBranch className="size-4" aria-hidden /> GitHub issues
+        </CardTitle>
+        <CardDescription>
+          Optional. Turn any finding into a GitHub issue with the steps, screenshot and fix.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {project.github_repo && (
+          <div className="flex items-center gap-2 rounded-lg border px-3 py-2">
+            <span className="font-mono">{project.github_repo}</span>
+            <span className="text-muted-foreground">
+              {project.github_connected
+                ? `· creates issues directly${project.github_repo_private ? " (private repo)" : ""}`
+                : "· opens a prefilled issue"}
+            </span>
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={disconnect}>
+              Remove
+            </Button>
+          </div>
+        )}
+        <form onSubmit={save} className="space-y-2">
+          <Input required placeholder="owner/repository" value={repo} onChange={(e) => setRepo(e.target.value)} aria-label="Repository" />
+          <Input
+            type="password"
+            placeholder="Token (optional, stored encrypted)"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            aria-label="GitHub token"
+          />
+          <p className="text-xs text-muted-foreground">
+            Without a token, each finding opens GitHub&apos;s new-issue page already filled in, and you click Submit.
+            With a fine-grained token (&quot;Issues: read and write&quot; on this repository only), GhostQA creates the
+            issue for you. Security findings are never filed in a public repository.
+          </p>
+          <ErrorNote error={error} />
+          <Button type="submit" variant="outline" className="w-full" disabled={busy}>
+            {busy ? "Checking…" : project.github_repo ? "Update" : "Link repository"}
+          </Button>
+        </form>
       </CardContent>
     </Card>
   );

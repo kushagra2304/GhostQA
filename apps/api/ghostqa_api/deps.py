@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis import Redis
 from rq import Queue
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ghostqa_api.db import get_db
 from ghostqa_api.models import Finding, Project, Run, User
 from ghostqa_api.queue import get_queue, get_redis
-from ghostqa_api.security import read_token
+from ghostqa_api.security import DEMO_SCOPE, read_token_claims
 from ghostqa_api.storage import Storage, get_storage
 
 bearer = HTTPBearer(auto_error=False)
@@ -39,11 +39,15 @@ QueueDep = Annotated[Queue, Depends(queue_dep)]
 StorageDep = Annotated[Storage, Depends(storage_dep)]
 
 
-def current_user(db: DB, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> User:
-    user_id = read_token(creds.credentials) if creds else None
-    user = db.get(User, user_id) if user_id else None
+def current_user(
+    request: Request, db: DB, creds: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]
+) -> User:
+    claims = read_token_claims(creds.credentials) if creds else None
+    user = db.get(User, claims[0]) if claims else None
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in", headers={"WWW-Authenticate": "Bearer"})
+    if claims[1] == DEMO_SCOPE and request.method not in ("GET", "HEAD", "OPTIONS"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The public demo is read-only. Sign up to scan your own site.")
     return user
 
 

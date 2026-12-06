@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeft, Download, FileText, Info, RotateCcw, Square, Video } from "lucide-react";
-import { RequireAuth } from "@/components/auth";
+import { RequireAuth, useAuth } from "@/components/auth";
 import { ErrorNote, PageTitle, SeverityBadge, Stat, StatusBadge } from "@/components/shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +41,7 @@ function RunView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [run, setRun] = useState<Run | null>(null);
+  const { demo } = useAuth();
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
   const active = run ? ACTIVE.includes(run.status) : false;
@@ -105,12 +106,12 @@ function RunView() {
           </span>
         }
       >
-        {active && (
+        {active && !demo && (
           <Button variant="destructive" onClick={stop} disabled={run.stop_requested}>
             <Square /> {run.stop_requested ? "Stopping after this step…" : "Stop scan"}
           </Button>
         )}
-        {!active && (run.status === "failed" || run.status === "stopped") && (
+        {!active && !demo && (run.status === "failed" || run.status === "stopped") && (
           <Button variant="outline" onClick={retry}>
             <RotateCcw /> Run again
           </Button>
@@ -226,6 +227,7 @@ function ActivityLog({ steps }: { steps: Array<Pick<LiveStep, "index" | "action"
 // --- report --------------------------------------------------------------------------------
 
 function Report({ run, project }: { run: Run; project: Project | null }) {
+  const { demo } = useAuth();
   const [findings, setFindings] = useState<Finding[] | null>(null);
   const [files, setFiles] = useState<RunFiles | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -359,7 +361,7 @@ function Report({ run, project }: { run: Run; project: Project | null }) {
                       {detectorLabel(f.type)} · {DETECTOR_LABELS[f.type]?.explain}
                     </div>
                   </div>
-                  <div className="flex gap-1 print:hidden">
+                  <div className={cn("flex gap-1 print:hidden", demo && "hidden")}>
                     {f.status === "dismissed" ? (
                       <Button size="sm" variant="ghost" onClick={() => setStatus(f, "open")}>
                         Reopen

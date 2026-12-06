@@ -1,0 +1,98 @@
+# GhostQA on one server: HTTPS API (Caddy), API, scan workers, Postgres, Redis, storage, and the demo shop.
+# The dashboard runs on Vercel and talks to https://$API_DOMAIN.
+#   cd infra/deploy && ./setup.sh        # first time: writes .env with fresh secrets, then starts everything
+#   docker compose -f docker-compose.prod.yml up -d --build     # after a git pull
+# Only ports 80 and 443 (Caddy) are open to the internet.
+name: ghostqa
+
+x-platform-env: &platform-env
+  DATABASE_URL: postgresql+psycopg://ghostqa:${POSTGRES_PASSWORD}@postgres:5432/ghostqa
+  REDIS_URL: redis://redis:6379/0
+  S3_ENDPOINT: http://storage:9000
+  S3_ACCESS_KEY: ghostqa
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  GHOSTQA_SECRET: ${GHOSTQA_SECRET}
+  GHOSTQA_CREDENTIALS_KEY: ${GHOSTQA_CREDENTIALS_KEY}
+  # Public server: no localhost exemption, every scan needs a verified domain, no private addresses.
+  GHOSTQA_HOSTED: "1"
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [api]
+    restart: unless-stopped
+
+  api:
+    build: {context: ../.., dockerfile: infra/Dockerfile.python, target: api}
+    environment:
+      <<: *platform-env
+      GHOSTQA_CORS_ORIGINS: ${DASHBOARD_URL}
+      GHOSTQA_DASHBOARD_URL: ${DASHBOARD_URL}
+      GHOSTQA_PUBLIC_API_URL: https://${API_DOMAIN}
+      # The public demo: anyone can scan the bundled BugShop (read-only visitors, free crawler).
+      GHOSTQA_DEMO_URL: http://bugshop:3000
+      GHOSTQA_DEMO_ACCOUNTS: alice@bugshop.test:password123,bob@bugshop.test:password123
+      GHOSTQA_DEMO_PER_HOUR: ${GHOSTQA_DEMO_PER_HOUR:-20}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    restart: unless-stopped
+
+  worker:
+    build: {context: ../.., dockerfile: infra/Dockerfile.python, target: worker}
+    environment:
+      <<: *platform-env
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GHOSTQA_MODEL: ${GHOSTQA_MODEL:-nvidia/nemotron-3.5-super-vl:free}
+    shm_size: 1gb
+    deploy:
+      replicas: ${WORKERS:-2}
+    depends_on: [api]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ghostqa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ghostqa
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ghostqa"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  storage:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ghostqa
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}
+    volumes: [storage-data:/data]
+    restart: unless-stopped
+
+  # The demo target, with every planted bug on. Reachable only inside this network.
+  bugshop:
+    build: ../../benchmarks/bugshop
+    environment:
+      BUGS: all
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  postgres-data:
+  storage-data:

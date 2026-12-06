@@ -73,6 +73,9 @@ class ProjectOut(ORM):
     base_url: str
     verified: bool
     created_at: datetime
+    github_repo: str | None = None
+    github_connected: bool = False
+    github_repo_private: bool | None = None
 
     @computed_field
     @property
@@ -80,6 +83,34 @@ class ProjectOut(ORM):
         from ghostqa_api.verification import security_allowed
 
         return security_allowed(self.base_url, self.verified)
+
+
+class GitHubIn(BaseModel):
+    repo: str = Field(description='"owner/repository" or its github.com URL')
+    token: str | None = Field(
+        default=None,
+        max_length=500,
+        description='Optional fine-grained token with "Issues: read and write" on this repository. '
+        "Without one, findings open a prefilled GitHub issue for you to submit.",
+    )
+
+    @field_validator("repo")
+    @classmethod
+    def _repo(cls, v: str) -> str:
+        from ghostqa_api.github import parse_repo
+
+        return parse_repo(v)
+
+
+class GitHubIssueOut(BaseModel):
+    """What would be filed for a finding."""
+
+    repo: str
+    title: str
+    body: str
+    prefill_url: str  # GitHub's new-issue page with title and body filled in
+    can_create: bool  # GhostQA can create it directly (a token is set and it is allowed)
+    warning: str | None  # e.g. a security finding and a public (or unknown) repository
 
 
 class CredentialIn(BaseModel):

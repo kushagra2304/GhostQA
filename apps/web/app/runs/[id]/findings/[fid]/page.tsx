@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Lightbulb } from "lucide-react";
-import { RequireAuth } from "@/components/auth";
+import { ArrowLeft, ExternalLink, GitBranch, Lightbulb } from "lucide-react";
+import { RequireAuth, useAuth } from "@/components/auth";
 import { ErrorNote, PageTitle, SeverityBadge } from "@/components/shell";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, apiUrl, type Finding, type FindingStatus, type RunFiles } from "@/lib/api";
+import { api, ApiError, apiUrl, type Finding, type FindingStatus, type GitHubIssue, type Run, type RunFiles } from "@/lib/api";
 import { DETECTOR_LABELS, detectorLabel, SECURITY_SEVERITY, SEVERITY, STACK_LABELS } from "@/lib/labels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -40,6 +40,8 @@ function FindingView() {
   const [files, setFiles] = useState<RunFiles | null>(null);
   const [error, setError] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const { demo } = useAuth();
+  const [filing, setFiling] = useState(false);
 
   useEffect(() => {
     api<Finding[]>(`/runs/${id}/findings`)
@@ -91,16 +93,30 @@ function FindingView() {
           </span>
         }
       >
-        {finding.status === "dismissed" ? (
-          <Button variant="outline" onClick={() => setStatus("open")}>
-            Reopen
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={() => setStatus("dismissed")}>
-            Dismiss
+        {finding.github_issue_url && (
+          <a href={finding.github_issue_url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline" })}>
+            <ExternalLink /> GitHub issue
+          </a>
+        )}
+        {!demo && !finding.github_issue_url && finding.status !== "dismissed" && (
+          <Button variant="outline" onClick={() => setFiling((v) => !v)}>
+            <GitBranch /> File GitHub issue
           </Button>
         )}
+        {!demo &&
+          (finding.status === "dismissed" ? (
+            <Button variant="outline" onClick={() => setStatus("open")}>
+              Reopen
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setStatus("dismissed")}>
+              Dismiss
+            </Button>
+          ))}
       </PageTitle>
+      {filing && !finding.github_issue_url && (
+        <FileIssue runId={id} finding={finding} onFiled={(f) => { setFinding(f); setFiling(false); }} />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="space-y-6">
@@ -226,5 +242,90 @@ function FindingView() {
         </div>
       </div>
     </>
+  );
+}
+
+function FileIssue({ runId, finding, onFiled }: { runId: string; finding: Finding; onFiled: (f: Finding) => void }) {
+  const [plan, setPlan] = useState<GitHubIssue | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [noRepo, setNoRepo] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [opened, setOpened] = useState(false);
+
+  useEffect(() => {
+    api<GitHubIssue>(`/findings/${finding.id}/github-issue`).then(setPlan, (err) => {
+      if (err instanceof ApiError && err.status === 409) setNoRepo(true);
+      else setError(err.message);
+    });
+    api<Run>(`/runs/${runId}`).then((r) => setProjectId(r.project_id), () => {});
+  }, [finding.id, runId]);
+
+  async function create() {
+    setBusy(true);
+    setError(null);
+    try {
+      onFiled(await api<Finding>(`/findings/${finding.id}/github-issue`, { method: "POST" }));
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  async function markFiled() {
+    onFiled(await api<Finding>(`/findings/${finding.id}`, { method: "PATCH", json: { status: "filed" } }));
+  }
+
+  return (
+    <Card className="mb-6">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <GitBranch className="size-4" aria-hidden /> File a GitHub issue
+        </CardTitle>
+        <CardDescription>
+          {plan
+            ? `In ${plan.repo}. The issue has the description, steps to reproduce, the screenshot, the fix and a link back here.`
+            : noRepo
+              ? "Link a repository to this project first."
+              : "Preparing the issue…"}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {noRepo && projectId && (
+          <Link href={`/projects/${projectId}`} className={buttonVariants({ variant: "outline" })}>
+            Open project settings
+          </Link>
+        )}
+        {plan?.warning && <p className="rounded-md border border-amber-300 bg-amber-50 p-3">{plan.warning}</p>}
+        {plan && (
+          <>
+            <div className="font-medium">{plan.title}</div>
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 font-mono text-xs leading-5">{plan.body}</pre>
+            <div className="flex flex-wrap gap-2">
+              {plan.can_create && (
+                <Button onClick={create} disabled={busy}>
+                  {busy ? "Creating…" : "Create issue"}
+                </Button>
+              )}
+              <a
+                href={plan.prefill_url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setOpened(true)}
+                className={buttonVariants({ variant: plan.can_create ? "outline" : "default" })}
+              >
+                <ExternalLink /> Open prefilled issue on GitHub
+              </a>
+              {opened && (
+                <Button variant="outline" onClick={markFiled}>
+                  I submitted it: mark as filed
+                </Button>
+              )}
+            </div>
+          </>
+        )}
+        <ErrorNote error={error} />
+      </CardContent>
+    </Card>
   );
 }

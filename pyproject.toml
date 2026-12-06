@@ -32,6 +32,8 @@ dependencies = [
     "pillow>=10",
     "dnspython>=2.6",
     "httpx>=0.27",
+    # MCP server (Phase 8)
+    "mcp>=2.3,<3",
 ]
 
 [project.optional-dependencies]
@@ -39,9 +41,10 @@ dev = ["pytest>=8.0", "ruff>=0.6", "pyyaml>=6.0", "httpx>=0.27", "fakeredis>=2.2
 
 [project.scripts]
 ghostqa = "worker.cli:app"
+ghostqa-mcp = "mcp_server.server:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["worker", "apps/api/ghostqa_api"]
+packages = ["worker", "apps/api/ghostqa_api", "mcp_server"]
 
 [tool.ruff]
 line-length = 120
@@ -58,4 +61,4 @@ testpaths = ["tests"]
 extend-immutable-calls = ["typer.Option", "typer.Argument"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["worker", "ghostqa_api"]
+known-first-party = ["worker", "ghostqa_api", "mcp_server"]

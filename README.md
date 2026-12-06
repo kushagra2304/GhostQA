@@ -3,21 +3,51 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-> **Status:** Phases 0-7 built. Detectors score 20/20 on BugShop, security mode 11/11, and on
-> OWASP Juice Shop it finds broken access control between two users ([docs/benchmarks.md](docs/benchmarks.md)). The agent uses
-> **36% fewer tokens per step with the same decisions** ([docs/evals.md](docs/evals.md)).
-> Full AI-agent recall runs are pending (free-tier quota).
+![GhostQA live view: the agent explores BugShop and problems appear as they are found](docs/media/live-view.gif)
+
+**Try it:** run `docker compose -f infra/docker-compose.yml up -d` and open
+[localhost:3200/demo](http://localhost:3200/demo). Click **Run demo scan** and watch a scan within
+seconds, no account needed. Demo video (84 s): [docs/media/ghostqa-demo.webm](docs/media/ghostqa-demo.webm).
+
+| | Result |
+|---|---|
+| BugShop, 20 planted bugs (detectors, scripted tour) | **20/20 found, 100% precision, 0 false alarms** on the clean app |
+| BugShop, 11 planted security holes | **11/11**, broken access control (IDOR) found in **5/5** runs |
+| OWASP Juice Shop (not written by us) | correct findings in **5 of 16** vulnerability categories, **0 false alarms** |
+| Agent cost | **36% fewer tokens per step** with the same decisions ([evals](docs/evals.md)) |
+| Full AI-agent recall runs | pending (free-model daily quota) |
+
+Details: [docs/benchmarks.md](docs/benchmarks.md) · what it cannot do: [LIMITATIONS.md](LIMITATIONS.md) ·
+how it stays safe: [docs/safety.md](docs/safety.md).
 
 | Watching a scan live | The report | One finding |
 |---|---|---|
 | ![Live view](docs/media/05-live-with-findings.png) | ![Report](docs/media/06-report.png) | ![Finding](docs/media/08-finding.png) |
 
-Walkthrough video (sign up to report, ~1.5 min): [docs/media/phase4-walkthrough.webm](docs/media/phase4-walkthrough.webm)
-> See `GhostQA_Project_Plan.txt`.
+## How it works
 
-**First live result** (free `nvidia/nemotron-3.5-super-vl:free`, clean BugShop, no help):
-signed up at step 6, added to cart at 8, reached checkout at 10, searched at 22,
-logged in at 50. Cost $0.00, and no action repeated on the same screen.
+```mermaid
+flowchart LR
+    U[You / a visitor] --> W[Dashboard<br/>Next.js on Vercel]
+    C[Claude or any MCP client] --> M[MCP server]
+    W -- REST + WebSocket --> A[API<br/>FastAPI]
+    M -- REST --> A
+    A --> DB[(Postgres)]
+    A -- enqueue --> Q[(Redis queue)]
+    Q --> K[Workers<br/>one Chromium per scan]
+    K -- live events --> Q
+    Q -- pub/sub --> A
+    K --> S[(S3 storage<br/>screenshots, video, HAR)]
+    K <--> T[The site under test]
+    K -. decide next action .-> L[LLM via OpenRouter<br/>or the no-AI crawler]
+    A -- File issue --> G[GitHub]
+```
+
+Each step the agent **observes** (screenshot + numbered list of the page's elements), **decides**
+(one JSON action from the LLM), **acts** (Playwright), and plain-code **detectors** check what
+happened. Security mode adds passive checks on everything the browser received and active,
+read-only checks with two test accounts. Everything a finding needs to be trusted (screenshot,
+video position, network log, steps to reproduce) is recorded as it happens.
 
 ## Repository layout
 
@@ -25,12 +55,13 @@ logged in at 50. Cost $0.00, and no action repeated on the same screen.
 apps/web/          Next.js dashboard and live view (Phase 4)
 apps/api/          FastAPI backend, DB models, queue, storage (Phase 3)
 worker/            agent, detectors, security    (Phases 1-2, 6-7)
-mcp_server/        MCP tools                     (Phase 8)
+mcp_server/        MCP server for Claude / MCP clients (Phase 8)
 benchmarks/
   bugshop/         demo store with 20 planted bugs + answer_key.yaml
   juice_shop/      OWASP Juice Shop config       (Phase 7)
-infra/             docker-compose.yml
-docs/              architecture, safety, detectors, limitations
+infra/             docker-compose.yml, deploy/ (Google Cloud VM + Vercel)
+docs/              benchmarks, evals, safety, deploy, mcp
+LIMITATIONS.md     what GhostQA does not do
 tests/             Python tests
 ```
 
@@ -195,6 +226,22 @@ python benchmarks/juice_shop/run.py     # after: docker compose -f benchmarks/ju
 ```
 
 How each safety rule is enforced: [docs/safety.md](docs/safety.md).
+
+## Integrations and launch (Phase 8)
+
+- **GitHub issues.** Link a repository on the project page. Each finding gets a **File GitHub
+  issue** button: the issue has the description, steps to reproduce, the screenshot, the fix and a
+  link back. Without a token it opens GitHub's new-issue page already filled in; with a
+  fine-grained token ("Issues: read and write" on that repo, stored encrypted) GhostQA creates it
+  and marks the finding filed. Security findings are never filed automatically in a public repo.
+- **MCP server** (`ghostqa-mcp`): `list_projects`, `list_runs`, `scan_status`, `get_findings`,
+  `explain_finding`, `start_scan` (localhost/verified only). Setup for Claude Code and Claude
+  Desktop: [docs/mcp.md](docs/mcp.md).
+- **Public demo.** `/demo` lets anyone start a scan of BugShop (QA or security) with a read-only
+  token; scans are shared, use the free crawler, and are limited per hour.
+- **Deploy.** Dashboard on Vercel; API, workers, Postgres, Redis and storage on one Google Cloud VM
+  with automatic HTTPS. `GHOSTQA_HOSTED=1` makes a public server refuse private addresses and
+  require a verified domain for every scan: [docs/deploy.md](docs/deploy.md).
 
 ## Evals (Phase 5)
 

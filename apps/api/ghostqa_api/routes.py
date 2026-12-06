@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ghostqa_api import events
+from ghostqa_api import events, github
 from ghostqa_api.deps import (
     DB,
     CurrentUser,
@@ -32,6 +34,8 @@ from ghostqa_api.schemas import (
     CredentialOut,
     FindingOut,
     FindingPatch,
+    GitHubIn,
+    GitHubIssueOut,
     LoginIn,
     ProjectIn,
     ProjectOut,
@@ -46,9 +50,16 @@ from ghostqa_api.schemas import (
     VerificationOut,
     VerifyIn,
 )
-from ghostqa_api.security import create_token, encrypt_secret, hash_password, verify_password
-from ghostqa_api.verification import check_dns, check_file, instructions, new_token, security_allowed
-from worker.security.targets import is_local_target
+from ghostqa_api.security import create_token, decrypt_secret, encrypt_secret, hash_password, verify_password
+from ghostqa_api.verification import (
+    check_dns,
+    check_file,
+    instructions,
+    new_token,
+    scan_blocked_reason,
+    security_allowed,
+)
+from worker.security.targets import hosted, is_local_target
 
 router = APIRouter()
 
@@ -129,8 +140,13 @@ def delete_project(project_id: uuid.UUID, db: DB, user: CurrentUser):
 # --- ownership verification (safety rule R1) ---------------------------------------
 
 
+def _exempt(url: str) -> bool:
+    """The user's own machine needs no proof, except on the hosted service, where it is the server."""
+    return is_local_target(url) and not hosted()
+
+
 def _verification(project: Project) -> VerificationOut:
-    local = is_local_target(project.base_url)
+    local = _exempt(project.base_url)
     info = instructions(project.base_url, project.verification_token) if project.verification_token else None
     return VerificationOut(
         verified=project.verified,
@@ -148,7 +164,7 @@ def _verification(project: Project) -> VerificationOut:
 def get_verification(project_id: uuid.UUID, db: DB, user: CurrentUser):
     """How to prove ownership. Creates the project's token the first time."""
     project = own_project(db, user, project_id)
-    if not project.verification_token and not is_local_target(project.base_url):
+    if not project.verification_token and not _exempt(project.base_url):
         project.verification_token = new_token()
         db.commit()
     return _verification(project)
@@ -157,7 +173,7 @@ def get_verification(project_id: uuid.UUID, db: DB, user: CurrentUser):
 @router.post("/projects/{project_id}/verify", response_model=VerificationOut, tags=["projects"])
 def verify_project(project_id: uuid.UUID, body: VerifyIn, db: DB, user: CurrentUser):
     project = own_project(db, user, project_id)
-    if is_local_target(project.base_url):
+    if _exempt(project.base_url):
         return _verification(project)  # nothing to prove for your own machine
     if not project.verification_token:
         raise HTTPException(status.HTTP_409_CONFLICT, "Get the verification instructions first")
@@ -219,7 +235,10 @@ def delete_credential(project_id: uuid.UUID, credential_id: uuid.UUID, db: DB, u
 
 
 def _start(db, queue, redis, user: User, project: Project, body: RunIn, retry_of: uuid.UUID | None = None) -> Run:
-    if body.mode == "security":
+    blocked = scan_blocked_reason(project.base_url, project.verified, body.mode, project.is_demo)
+    if blocked:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, blocked)
+    if body.mode == "security" and not project.is_demo:
         # Safety rule R1: only on sites the user has proven they own (local targets are exempt).
         if not security_allowed(project.base_url, project.verified):
             raise HTTPException(
@@ -388,5 +407,95 @@ def update_finding(finding_id: uuid.UUID, body: FindingPatch, db: DB, user: Curr
     finding.status = body.status
     if body.github_issue_url is not None:
         finding.github_issue_url = body.github_issue_url
+    db.commit()
+    return finding
+
+
+# --- GitHub issues (Phase 8) ---------------------------------------------------------
+
+GitHubDep = Annotated[httpx.Client, Depends(github.github_client)]
+
+
+@router.put("/projects/{project_id}/github", response_model=ProjectOut, tags=["github"])
+def connect_github(project_id: uuid.UUID, body: GitHubIn, db: DB, user: CurrentUser, gh: GitHubDep):
+    """Link a repository. With a token, GhostQA checks it can reach the repo, then stores it encrypted."""
+    project = own_project(db, user, project_id)
+    project.github_repo, project.github_token_encrypted, project.github_repo_private = body.repo, None, None
+    if body.token:
+        try:
+            info = github.repo_info(gh, body.repo, body.token)
+        except github.GitHubError as e:
+            raise HTTPException(e.status, str(e)) from None
+        finally:
+            gh.close()
+        if not info.has_issues:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Issues are turned off for {info.full_name}.")
+        project.github_repo = info.full_name
+        project.github_token_encrypted = encrypt_secret(body.token)
+        project.github_repo_private = info.private
+    db.commit()
+    return project
+
+
+@router.delete("/projects/{project_id}/github", response_model=ProjectOut, tags=["github"])
+def disconnect_github(project_id: uuid.UUID, db: DB, user: CurrentUser):
+    project = own_project(db, user, project_id)
+    project.github_repo = project.github_token_encrypted = project.github_repo_private = None
+    db.commit()
+    return project
+
+
+def _issue_plan(finding: Finding) -> GitHubIssueOut:
+    project = finding.run.project
+    if not project.github_repo:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Link a GitHub repository to this project first.")
+    warning = None
+    allowed = project.github_connected
+    if finding.category == "security" and project.github_repo_private is not True:
+        allowed = False
+        public = project.github_repo_private is False
+        warning = (
+            "This is a security finding. "
+            + ("The repository is public, so " if public else "If the repository is public, ")
+            + "an issue would show everyone how to attack the site. Report it privately instead: "
+            "GitHub's private security advisories (Security tab, 'Report a vulnerability') or your team's tracker."
+        )
+    return GitHubIssueOut(
+        repo=project.github_repo,
+        title=github.issue_title(finding),
+        body=github.issue_body(finding),
+        prefill_url=github.prefill_url(project.github_repo, finding),
+        can_create=allowed,
+        warning=warning,
+    )
+
+
+@router.get("/findings/{finding_id}/github-issue", response_model=GitHubIssueOut, tags=["github"])
+def preview_issue(finding_id: uuid.UUID, db: DB, user: CurrentUser):
+    """The issue GhostQA would file, and a prefilled GitHub link for filing it yourself."""
+    return _issue_plan(own_finding(db, user, finding_id))
+
+
+@router.post("/findings/{finding_id}/github-issue", response_model=FindingOut, status_code=201, tags=["github"])
+def file_issue(finding_id: uuid.UUID, db: DB, user: CurrentUser, gh: GitHubDep):
+    """Create the issue on GitHub (needs a token) and mark the finding as filed."""
+    finding = own_finding(db, user, finding_id)
+    if finding.github_issue_url:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Already filed: {finding.github_issue_url}")
+    plan = _issue_plan(finding)
+    if not plan.can_create:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            plan.warning or "Add a GitHub token to create issues directly, or use the prefilled link.",
+        )
+    project = finding.run.project
+    try:
+        url = github.create_issue(gh, plan.repo, decrypt_secret(project.github_token_encrypted), plan.title, plan.body)
+    except github.GitHubError as e:
+        raise HTTPException(e.status, str(e)) from None
+    finally:
+        gh.close()
+    finding.github_issue_url, finding.status = url, "filed"
+    db.add(AuditLog(user_id=user.id, project_id=project.id, action="github_issue_filed", target_url=url))
     db.commit()
     return finding

@@ -1,0 +1,6 @@
+# HTTPS for the API, with a certificate from Let's Encrypt (renewed automatically).
+# WebSockets (the live view) pass through as they are.
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy api:8100
+}

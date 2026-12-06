@@ -633,15 +633,17 @@ PHASE 8 - INTEGRATIONS, LAUNCH AND STORY                           (Week 9)
 Goal: ship it publicly and turn it into interviews.
 
 Tasks
-  [ ] GitHub integration: "File issue" button creates a well-formatted issue
+  [x] GitHub integration: "File issue" button creates a well-formatted issue
       (title, steps, screenshot link, fix).
-  [ ] MCP server: tools list_runs, get_findings, explain_finding,
+  [x] MCP server: tools list_runs, get_findings, explain_finding,
       start_scan (localhost/verified only).
-  [ ] Deploy: dashboard on Vercel, API + workers on GCP; a public demo with
+  [~] Deploy: dashboard on Vercel, API + workers on GCP; a public demo with
       BugShop pre-loaded so recruiters can click "Run demo scan".
-  [ ] README: GIF of live view at the top, architecture diagram, benchmark
+      (Built and tested locally: infra/deploy/, /demo page, GHOSTQA_HOSTED=1. Not yet
+      deployed: needs your Google Cloud project and Vercel account.)
+  [x] README: GIF of live view at the top, architecture diagram, benchmark
       numbers, safety section, LIMITATIONS.md.
-  [ ] 60-90 second demo video.
+  [x] 60-90 second demo video. (docs/media/ghostqa-demo.webm, 84 s)
   [ ] Run on 3-5 of your own old projects; write a LinkedIn post about real
       findings ("I pointed my AI tester at my own college project. It found
       11 bugs and 1 critical security hole.").
@@ -710,7 +712,8 @@ Phase 4  Dashboard + live view            [x] done (Dec 2026)
 Phase 5  Evals, cost, quality             [x] done (Dec 2026; full 5x AI runs pending quota)
 Phase 6  Security: safety + passive       [x] done (Dec 2026)
 Phase 7  Security: active + Juice Shop    [x] done (Dec 2026)
-Phase 8  Integrations + launch            [ ] not started
+Phase 8  Integrations + launch            [~] built; public deploy, own-project runs and LinkedIn/resume need you
 
-Next step: Phase 8 (and the full AI-agent benchmark runs when quota allows).
+Next step: deploy (docs/deploy.md: needs a Google Cloud project and a Vercel account), run on
+3-5 of your own projects, then the LinkedIn post. Full AI-agent benchmark runs when quota allows.
 ================================================================================

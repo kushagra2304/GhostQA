@@ -40,11 +40,20 @@ class Project(Base):
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
     verification_token: Mapped[str | None] = mapped_column(String(100))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # GitHub issues (Phase 8): the repository, and optionally a token to create issues directly
+    github_repo: Mapped[str | None] = mapped_column(String(200))
+    github_token_encrypted: Mapped[str | None] = mapped_column(Text)
+    github_repo_private: Mapped[bool | None] = mapped_column(Boolean)  # known only with a token
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False)  # the public demo project
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     user: Mapped[User] = relationship(back_populates="projects")
     runs: Mapped[list[Run]] = relationship(back_populates="project", cascade="all, delete-orphan")
     credentials: Mapped[list[Credential]] = relationship(back_populates="project", cascade="all, delete-orphan")
+
+    @property
+    def github_connected(self) -> bool:
+        return bool(self.github_token_encrypted)
 
 
 class Credential(Base):

@@ -43,3 +43,23 @@ accepted (R8). No injection payloads are sent, ever: see the Juice Shop scorecar
 - S5 assumes users A and B should not share data. If the app legitimately shares an
   object between them (same team), a finding on it is a false alarm: give two accounts
   that share nothing.
+
+## The hosted service and the public demo (Phase 8)
+
+On a public server, "localhost" is the server itself: GhostQA's database, storage, its API and
+the cloud provider's metadata service. A deployment sets `GHOSTQA_HOSTED=1` (the production
+compose file does), which changes R1:
+
+| Rule | What it means | Where it is enforced |
+|---|---|---|
+| No private targets | Projects pointing at localhost, private or link-local addresses, `.internal` names, Docker service names, or public names that resolve to a private address cannot be scanned in any mode, and cannot be "verified". | `worker/security/targets.py` (`is_private_url`), `verification.scan_blocked_reason`, `security_allowed` |
+| Every scan needs a verified domain | Not only security scans: on a shared server, QA scans of someone else's site would come from our IP. | `routes._start` returns **403** |
+| No SSRF through verification | The `.well-known` check refuses private addresses before fetching. | `verification.check_file` |
+| No SSRF through the scan browser | Requests from the scanned page to private addresses are aborted (`blocked_private` event), so a site cannot make the worker load `http://storage:9000/…` or `169.254.169.254` and show it in a screenshot. | `BrowserSession._guard_navigation` (`block_private`) |
+| The demo is read-only | Visitors to `/demo` get a token for a shared demo account with one project, the bundled BugShop. Every non-GET request with that token is refused (**403**), so visitors cannot add projects, scan other sites, dismiss findings or file issues. Demo scans use the free crawler with a step budget, one runs at a time per mode, and at most `GHOSTQA_DEMO_PER_HOUR` start per hour. | `ghostqa_api/demo.py`, `deps.current_user` |
+| GitHub issues | Tokens are stored encrypted and never returned. Security findings are never filed automatically in a public repository (an issue there would publish the attack); GhostQA points to GitHub's private security advisories instead. | `ghostqa_api/github.py`, `routes.file_issue` |
+| MCP server | An AI assistant can start scans only on localhost/private targets (self-hosted) or verified domains, even in QA mode, and needs `i_own_this_site=true` (the user's own statement) for security mode. | `mcp_server/server.py` (`start_scan`) |
+
+Known limit: name resolution is checked when a request is made and cached for the run, so a
+DNS-rebinding domain could in theory switch addresses between the check and the browser's own
+lookup. A firewall rule that blocks the workers' egress to private ranges closes this fully.

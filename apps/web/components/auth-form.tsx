@@ -9,10 +9,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api";
+import { api, type DemoInfo } from "@/lib/api";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
-  const { user, signIn } = useAuth();
+  const { user, demo, signIn } = useAuth();
+  const [demoOn, setDemoOn] = useState(false);
   const router = useRouter();
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [error, setError] = useState<string | null>(null);
@@ -20,8 +21,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const register = mode === "register";
 
   useEffect(() => {
-    if (user) router.replace("/");
-  }, [user, router]);
+    if (user && !demo) router.replace("/");
+  }, [user, demo, router]);
+
+  useEffect(() => {
+    api<DemoInfo>("/demo").then((d) => setDemoOn(d.enabled), () => {});
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -88,6 +93,15 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             {register ? "Sign in" : "Create an account"}
           </Link>
         </p>
+        {demoOn && (
+          <p className="mt-2 text-center text-sm text-muted-foreground">
+            Just looking?{" "}
+            <Link href="/demo" className="font-medium text-foreground underline">
+              Watch a demo scan
+            </Link>{" "}
+            without an account.
+          </p>
+        )}
       </CardContent>
     </Card>
   );
