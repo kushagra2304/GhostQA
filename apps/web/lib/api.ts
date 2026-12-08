@@ -3,7 +3,14 @@
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8100").replace(/\/$/, "");
 const TOKEN_KEY = "ghostqa_token";
 
-export type User = { id: string; email: string; name: string; created_at: string };
+export type User = {
+  id: string;
+  email: string;
+  name: string;
+  created_at: string;
+  openrouter_key_hint: string | null; // your own OpenRouter key, e.g. "sk-or-v1-…a1b2" (the key itself never comes back)
+  server_key_available: boolean; // AI scans work without a key of your own
+};
 export type Project = {
   id: string;
   name: string;

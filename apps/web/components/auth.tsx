@@ -10,6 +10,7 @@ type AuthState = {
   demo: boolean; // the public demo's read-only session
   signIn: (token: string) => Promise<void>;
   signOut: () => void;
+  updateUser: (user: User) => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -54,7 +55,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const demo = Boolean(user) && isDemoSession();
-  return <AuthContext.Provider value={{ user, ready, demo, signIn, signOut }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{ user, ready, demo, signIn, signOut, updateUser: setUser }}>{children}</AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthState {

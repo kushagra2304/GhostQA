@@ -49,6 +49,8 @@ services:
   # The GhostQA API (http://localhost:8100/docs). Runs database migrations on start.
   api:
     build: {context: .., dockerfile: infra/Dockerfile.python, target: api}
+    env_file:
+      - {path: ../.env, required: false}  # OPENROUTER_API_KEY: the fallback when a user has no key of their own
     environment:
       <<: *platform-env
       # The public demo (http://localhost:3200/demo): visitors scan BugShop without an account.

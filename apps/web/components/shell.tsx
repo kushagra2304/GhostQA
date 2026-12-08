@@ -45,6 +45,9 @@ export function AppHeader() {
               </>
             ) : (
               <>
+                <Link href="/settings" className="text-sm text-muted-foreground hover:text-foreground">
+                  Settings
+                </Link>
                 <span className="ml-auto text-sm text-muted-foreground">{user.name}</span>
                 <Button
                   variant="ghost"

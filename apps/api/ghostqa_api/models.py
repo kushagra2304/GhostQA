@@ -25,6 +25,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200))
     password_hash: Mapped[str] = mapped_column(String(300))
+    # The user's own OpenRouter key (Fernet-encrypted) and a short hint to show them which one it is.
+    openrouter_key_encrypted: Mapped[str | None] = mapped_column(Text)
+    openrouter_key_hint: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     projects: Mapped[list[Project]] = relationship(back_populates="user", cascade="all, delete-orphan")

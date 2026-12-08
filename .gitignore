@@ -24,3 +24,6 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Deploy upload (infra/deploy/gcp-upload.sh)
+.ghostqa-upload.tar.gz

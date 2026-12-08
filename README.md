@@ -237,6 +237,9 @@ How each safety rule is enforced: [docs/safety.md](docs/safety.md).
 - **MCP server** (`ghostqa-mcp`): `list_projects`, `list_runs`, `scan_status`, `get_findings`,
   `explain_finding`, `start_scan` (localhost/verified only). Setup for Claude Code and Claude
   Desktop: [docs/mcp.md](docs/mcp.md).
+- **Bring your own OpenRouter key.** Each user adds their key in **Settings**; it is checked with
+  OpenRouter, stored encrypted, and their AI scans run on it (any OpenRouter vision model). On the
+  hosted service the server's key is never spent on users' scans unless `GHOSTQA_SHARE_SERVER_KEY=1`.
 - **Public demo.** `/demo` lets anyone start a scan of BugShop (QA or security) with a read-only
   token; scans are shared, use the free crawler, and are limited per hour.
 - **Deploy.** Dashboard on Vercel; API, workers, Postgres, Redis and storage on one Google Cloud VM

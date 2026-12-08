@@ -15,6 +15,10 @@ x-platform-env: &platform-env
   GHOSTQA_CREDENTIALS_KEY: ${GHOSTQA_CREDENTIALS_KEY}
   # Public server: no localhost exemption, every scan needs a verified domain, no private addresses.
   GHOSTQA_HOSTED: "1"
+  # AI scans run on each user's own OpenRouter key (Settings in the dashboard). The server's key is
+  # used only for the demo, unless GHOSTQA_SHARE_SERVER_KEY=1 lets every user spend it.
+  OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+  GHOSTQA_SHARE_SERVER_KEY: ${GHOSTQA_SHARE_SERVER_KEY:-0}
 
 services:
   caddy:
@@ -48,7 +52,6 @@ services:
     build: {context: ../.., dockerfile: infra/Dockerfile.python, target: worker}
     environment:
       <<: *platform-env
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       GHOSTQA_MODEL: ${GHOSTQA_MODEL:-nvidia/nemotron-3.5-super-vl:free}
     shm_size: 1gb
     deploy:

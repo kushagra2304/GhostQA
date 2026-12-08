@@ -17,7 +17,7 @@ import traceback
 import uuid
 from pathlib import Path
 
-from ghostqa_api import events
+from ghostqa_api import events, llm_keys
 from ghostqa_api.config import get_settings
 from ghostqa_api.db import session_factory
 from ghostqa_api.models import Finding as FindingRow
@@ -30,15 +30,21 @@ from worker.agent.runlog import RunLog, StepRecord
 WORKER_ID = os.environ.get("GHOSTQA_WORKER_ID") or f"{socket.gethostname()}:{os.getpid()}"
 
 
-def make_decider(model: str):
+def make_decider(model: str, api_key: str | None = None):
+    """The explorer for a run. AI models use `api_key`: the run owner's key, or the server's (llm_keys)."""
     if model == "crawler":
         from worker.agent.crawler import CrawlDecider
 
         return CrawlDecider(), None
+    from dataclasses import replace
+
+    from ghostqa_api.llm_keys import NO_KEY
     from worker.agent.llm import LLMFormJudge, OpenRouterDecider
     from worker.config import LLMSettings
 
-    decider = OpenRouterDecider(LLMSettings.from_env(model))
+    if not api_key:
+        raise RuntimeError(NO_KEY)
+    decider = OpenRouterDecider(replace(LLMSettings.from_env(model), api_key=api_key))
     return decider, LLMFormJudge(decider)
 
 
@@ -73,6 +79,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
             return "skipped"  # stopped before it started, or another worker has it
         run = db.get(Run, rid)
         base_url, model, mode = run.project.base_url, run.model, run.mode
+        api_key, _ = llm_keys.key_for(run.project.user, run.project)
         accounts = project_test_accounts(run.project) if mode == "security" else []
         budget = Budget(max_steps=run.max_steps, max_cost_usd=run.max_cost_usd)
     events.publish(redis, rid, "status", {"status": RUNNING, "worker": WORKER_ID})
@@ -82,7 +89,7 @@ def process_run(run_id: str, *, sessions=None, redis=None, storage: Storage | No
     final, error, log = FAILED, None, None
     try:
         with Heartbeat(sessions, rid, settings.heartbeat_s), sessions() as db:
-            decider, judge = make_decider(model)
+            decider, judge = make_decider(model, api_key)
 
             def on_step(log: RunLog, step: StepRecord) -> None:
                 key = None

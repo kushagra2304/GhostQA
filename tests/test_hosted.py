@@ -72,10 +72,11 @@ def test_hosted_refuses_private_targets_in_every_mode(env, hosted):
 def test_hosted_needs_a_verified_domain_even_for_qa(env, hosted):
     auth = signup(env.client)
     p = make_project(env.client, auth, url="https://shop.test")
-    r = env.client.post(f"/projects/{p['id']}/runs", json={}, headers=auth)
+    crawl = {"model": "crawler"}  # AI scans on the hosted service also need the user's key (test_llm_keys)
+    r = env.client.post(f"/projects/{p['id']}/runs", json=crawl, headers=auth)
     assert r.status_code == 403 and "proof that you own" in r.json()["detail"]
     _verify(env, p["id"])
-    assert env.client.post(f"/projects/{p['id']}/runs", json={}, headers=auth).status_code == 201
+    assert env.client.post(f"/projects/{p['id']}/runs", json=crawl, headers=auth).status_code == 201
 
 
 def test_hosted_demo_still_scans_its_own_shop(env, hosted, monkeypatch):

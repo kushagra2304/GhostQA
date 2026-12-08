@@ -135,17 +135,26 @@ function ProjectView() {
   );
 }
 
+const CUSTOM_MODEL = {
+  value: "custom",
+  label: "Other OpenRouter model…",
+  explain: "Any OpenRouter model id that accepts images. It runs on your key, so paid models are billed to you.",
+};
+
 function NewScan({ project }: { project: Project }) {
   const projectId = project.id;
   const router = useRouter();
   const [mode, setMode] = useState<"qa" | "security">("qa");
   const [terms, setTerms] = useState(false);
+  const { user } = useAuth();
   const [model, setModel] = useState(MODELS[0].value);
+  const [customModel, setCustomModel] = useState("");
   const [maxSteps, setMaxSteps] = useState(100);
   const [maxCost, setMaxCost] = useState(0.5);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const chosen = MODELS.find((m) => m.value === model)!;
+  const chosen = MODELS.find((m) => m.value === model) ?? CUSTOM_MODEL;
+  const needsKey = model !== "crawler" && !user?.openrouter_key_hint && !user?.server_key_available;
 
   async function start(e: React.FormEvent) {
     e.preventDefault();
@@ -154,7 +163,13 @@ function NewScan({ project }: { project: Project }) {
     try {
       const run = await api<Run>(`/projects/${projectId}/runs`, {
         method: "POST",
-        json: { mode, accept_terms: terms, model, max_steps: maxSteps, max_cost_usd: maxCost },
+        json: {
+          mode,
+          accept_terms: terms,
+          model: model === CUSTOM_MODEL.value ? customModel.trim() : model,
+          max_steps: maxSteps,
+          max_cost_usd: maxCost,
+        },
       });
       router.push(`/runs/${run.id}`);
     } catch (err) {
@@ -219,13 +234,36 @@ function NewScan({ project }: { project: Project }) {
               onChange={(e) => setModel(e.target.value)}
               className="h-9 w-full rounded-lg border bg-background px-3 text-sm"
             >
-              {MODELS.map((m) => (
+              {[...MODELS, CUSTOM_MODEL].map((m) => (
                 <option key={m.value} value={m.value}>
                   {m.label}
                 </option>
               ))}
             </select>
+            {model === CUSTOM_MODEL.value && (
+              <Input
+                required
+                aria-label="OpenRouter model id"
+                placeholder="e.g. anthropic/claude-sonnet-5.5 (must accept images)"
+                value={customModel}
+                onChange={(e) => setCustomModel(e.target.value)}
+              />
+            )}
             <p className="text-sm text-muted-foreground">{chosen.explain}</p>
+            {model !== "crawler" && user?.openrouter_key_hint && (
+              <p className="text-xs text-muted-foreground">
+                Uses your OpenRouter key <span className="font-mono">{user.openrouter_key_hint}</span>.
+              </p>
+            )}
+            {needsKey && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+                AI scans need your OpenRouter key.{" "}
+                <Link href="/settings" className="font-medium underline">
+                  Add it in Settings
+                </Link>{" "}
+                (free), or choose Quick crawl.
+              </p>
+            )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -238,7 +276,7 @@ function NewScan({ project }: { project: Project }) {
             </div>
           </div>
           <ErrorNote error={error} />
-          <Button type="submit" size="lg" disabled={busy}>
+          <Button type="submit" size="lg" disabled={busy || needsKey}>
             <Play /> {busy ? "Starting…" : "Start scan"}
           </Button>
         </form>

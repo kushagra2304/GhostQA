@@ -16,23 +16,40 @@ one VM, because scans need long-running processes with Chromium (not serverless 
 Needs: a Google Cloud project with billing (the free trial credit works) and `gcloud` signed in.
 
 ```bash
-cd infra/deploy
-PROJECT=my-gcp-project DASHBOARD_URL=https://ghostqa.vercel.app ./gcp-create-vm.sh
+# from the repository root, in Git Bash / a Linux or macOS shell
+PROJECT=my-gcp-project DASHBOARD_URL=https://ghostqa.vercel.app infra/deploy/gcp-create-vm.sh
 ```
 
-This creates an `e2-medium` Debian VM (about $25/month), opens ports 80/443, and on first boot
-clones the repository and runs `setup.sh`, which:
+This creates an `e2-medium` Debian VM (about $25/month) and opens ports 80/443. It then copies your
+last commit to the VM over SSH (`gcp-upload.sh`, using `git archive`), so the repository can stay
+private and the server needs no GitHub access. Uncommitted changes and your local `.env` are not
+sent. Finally it runs `setup.sh` on the VM, which:
 
 - installs Docker,
 - writes `infra/deploy/.env` with fresh random secrets (database, storage, JWT, the key that encrypts
-  test-account passwords and GitHub tokens),
+  test-account passwords, GitHub tokens and users' OpenRouter keys),
 - starts `docker-compose.prod.yml` with `GHOSTQA_HOSTED=1` and the public demo on.
 
 The API address is `https://<ip-with-dashes>.sslip.io` (sslip.io maps the name to the IP, so Caddy
 can get a real certificate without buying a domain). To use your own domain, point an A record at
 the VM and set `API_DOMAIN=api.example.com` in `.env`, then `docker compose -f docker-compose.prod.yml up -d`.
 
-Optional in `.env`: `OPENROUTER_API_KEY` (for AI-explorer scans), `WORKERS=3`, `GHOSTQA_DEMO_PER_HOUR`.
+Optional in `.env`: `WORKERS=3`, `GHOSTQA_DEMO_PER_HOUR`, and the AI keys below.
+
+### Who pays for AI scans
+
+Each user adds their own OpenRouter key in the dashboard (**Settings**). GhostQA checks it with
+OpenRouter, stores it encrypted, and runs that user's AI scans on it, so their usage goes to their
+own OpenRouter account. The free **Quick crawl** needs no key, and neither does the public demo.
+
+| `.env` | Effect |
+|---|---|
+| nothing (default) | Users must add their own key for AI scans. |
+| `OPENROUTER_API_KEY=sk-or-...` | The server's key, used for the demo if `GHOSTQA_DEMO_MODEL` is an AI model. |
+| `GHOSTQA_SHARE_SERVER_KEY=1` | Users without a key of their own spend the server's key. Only for a private group you trust. |
+
+Self-hosted (without `GHOSTQA_HOSTED=1`), the server's key is shared by default, so a single-user
+setup keeps working with just `OPENROUTER_API_KEY` in `.env`.
 
 Check: `curl https://<api>/health` → `{"status":"ok","database":"ok","redis":"ok"}`.
 
@@ -59,9 +76,10 @@ live view shows the browser's screen and the problems as they are found.
 
 ## Updating
 
+Commit your changes, then from the repository root:
+
 ```bash
-gcloud compute ssh ghostqa --zone us-central1-a
-cd /opt/GhostQA && sudo git pull && cd infra/deploy && sudo docker compose -f docker-compose.prod.yml up -d --build
+RESTART=1 infra/deploy/gcp-upload.sh     # copies the last commit, rebuilds and restarts
 ```
 
 Database migrations run automatically when the API starts.

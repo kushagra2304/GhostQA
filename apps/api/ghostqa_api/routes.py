@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ghostqa_api import events, github
+from ghostqa_api import events, github, llm_keys
 from ghostqa_api.deps import (
     DB,
     CurrentUser,
@@ -37,6 +37,7 @@ from ghostqa_api.schemas import (
     GitHubIn,
     GitHubIssueOut,
     LoginIn,
+    OpenRouterKeyIn,
     ProjectIn,
     ProjectOut,
     ProjectPatch,
@@ -91,6 +92,34 @@ def login(body: LoginIn, db: DB):
 
 @router.get("/auth/me", response_model=UserOut, tags=["auth"])
 def me(user: CurrentUser):
+    return user
+
+
+OpenRouterDep = Annotated[httpx.Client, Depends(llm_keys.openrouter_client)]
+
+
+@router.put("/auth/me/openrouter-key", response_model=UserOut, tags=["auth"])
+def set_openrouter_key(body: OpenRouterKeyIn, db: DB, user: CurrentUser, client: OpenRouterDep):
+    """Save your own OpenRouter key. It is checked with OpenRouter first, then stored encrypted."""
+    try:
+        llm_keys.check_key(client, body.key)
+    except llm_keys.KeyCheckError as e:
+        raise HTTPException(e.status, e.message) from None
+    user.openrouter_key_encrypted = encrypt_secret(body.key)
+    user.openrouter_key_hint = llm_keys.key_hint(body.key)
+    db.add(AuditLog(user_id=user.id, action="openrouter_key_saved"))
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+@router.delete("/auth/me/openrouter-key", response_model=UserOut, tags=["auth"])
+def delete_openrouter_key(db: DB, user: CurrentUser):
+    user.openrouter_key_encrypted = None
+    user.openrouter_key_hint = None
+    db.add(AuditLog(user_id=user.id, action="openrouter_key_removed"))
+    db.commit()
+    db.refresh(user)
     return user
 
 
@@ -252,10 +281,13 @@ def _start(db, queue, redis, user: User, project: Project, body: RunIn, retry_of
                 status.HTTP_400_BAD_REQUEST,
                 "Confirm that you own this site or have written permission to test it.",
             )
+    model = body.model or DEFAULT_MODEL
+    if model != "crawler" and not llm_keys.can_run_ai_scan(user, project):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, llm_keys.NO_KEY)
     run = Run(
         project_id=project.id,
         mode=body.mode,
-        model=body.model or DEFAULT_MODEL,
+        model=model,
         max_steps=body.max_steps,
         max_cost_usd=body.max_cost_usd,
         retry_of=retry_of,

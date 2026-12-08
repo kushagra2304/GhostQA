@@ -281,7 +281,7 @@ def test_process_run_honours_stop(env, site_url):
 def test_process_run_failure_is_recorded(env, site_url, monkeypatch):
     import worker.jobs as jobs
 
-    def broken(model):
+    def broken(model, api_key=None):
         raise RuntimeError("model provider is down")
 
     monkeypatch.setattr(jobs, "make_decider", broken)

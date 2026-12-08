@@ -38,6 +38,27 @@ class UserOut(ORM):
     email: str
     name: str
     created_at: datetime
+    openrouter_key_hint: str | None = None  # e.g. "sk-or-v1-…a1b2"; the key itself is never sent back
+
+    @computed_field
+    @property
+    def server_key_available(self) -> bool:
+        """AI scans work without a key of your own (the server shares its key)."""
+        from ghostqa_api.llm_keys import server_key, server_key_shared
+
+        return server_key_shared() and server_key() is not None
+
+
+class OpenRouterKeyIn(BaseModel):
+    key: str = Field(min_length=10, max_length=300)
+
+    @field_validator("key")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        v = v.strip()
+        if any(c.isspace() for c in v):
+            raise ValueError("the key must not contain spaces")
+        return v
 
 
 # --- projects -----------------------------------------------------------------------
