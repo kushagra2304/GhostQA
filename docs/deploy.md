@@ -67,6 +67,9 @@ then run `docker compose -f docker-compose.prod.yml up -d`. `0` means no limit.
 | `GHOSTQA_MAX_STEPS` | 100 | Steps in one scan. |
 | `GHOSTQA_SIGNUPS_PER_HOUR` | 5 | New accounts from one address. |
 
+| `GHOSTQA_KEEP_FILES_DAYS` | 7 | Days to keep a finished scan's screenshots, video and network log. The report stays. |
+| `WORKER_MEMORY` | 2g | Memory for each worker (one scan at a time). |
+
 Wrong passwords are limited everywhere, self-hosted too: 10 per account and address, and 50 per
 address, in 15 minutes. Demo scans go to the front of the queue.
 

@@ -59,8 +59,13 @@ compose file does), which changes R1:
 | The demo is read-only | Visitors to `/demo` get a token for a shared demo account with one project, the bundled BugShop. Every non-GET request with that token is refused (**403**), so visitors cannot add projects, scan other sites, dismiss findings or file issues. Demo scans use the free crawler with a step budget, one runs at a time per mode, and at most `GHOSTQA_DEMO_PER_HOUR` start per hour. | `ghostqa_api/demo.py`, `deps.current_user` |
 | Sign-in and signup limits | Wrong passwords are limited per account and address (10 in 15 minutes) and per address (50 in 15 minutes); new accounts per address (5 an hour). Over the limit the API answers **429** with `Retry-After`. This is the same protection check S6 looks for on other sites. | `ghostqa_api/limits.py` (`LoginAttempt`, `check_signup`) |
 | Fair use | Each user can have 1 active scan, start 5 in 24 hours, and use up to 100 steps per scan (configurable). Deleting a project does not give scans back. | `ghostqa_api/limits.py` (`check_scan`), `routes._start` |
+| Old files are deleted | A finished scan's screenshots, video and network log are deleted after 7 days (`GHOSTQA_KEEP_FILES_DAYS`), and straight away when its project is deleted. The report stays. | `ghostqa_api/cleanup.py` |
+| The worker is locked down | It opens websites we do not control, so it runs as a normal user that cannot change the code, without Linux capabilities, and with limits on memory and processes. | `infra/Dockerfile.python`, `infra/deploy/docker-compose.prod.yml` |
 | GitHub issues | Tokens are stored encrypted and never returned. Security findings are never filed automatically in a public repository (an issue there would publish the attack); GhostQA points to GitHub's private security advisories instead. | `ghostqa_api/github.py`, `routes.file_issue` |
 | MCP server | An AI assistant can start scans only on localhost/private targets (self-hosted) or verified domains, even in QA mode, and needs `i_own_this_site=true` (the user's own statement) for security mode. | `mcp_server/server.py` (`start_scan`) |
+
+Known limit: Chromium's own sandbox is off inside the worker container (Docker blocks what it needs), so
+the container is the barrier between a website and the server. Keep Docker and the server updated.
 
 Known limit: name resolution is checked when a request is made and cached for the run, so a
 DNS-rebinding domain could in theory switch addresses between the check and the browser's own

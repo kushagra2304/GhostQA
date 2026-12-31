@@ -98,6 +98,7 @@ class Run(Base):
     stop_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     retry_of: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
     artifacts_prefix: Mapped[str | None] = mapped_column(String(300))  # storage key prefix for video, HAR, ...
+    files_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # see ghostqa_api.cleanup
     notes: Mapped[list] = mapped_column(JSON, default=list)  # e.g. security checks skipped, and why
 
     project: Mapped[Project] = relationship(back_populates="runs")

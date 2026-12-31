@@ -7,11 +7,12 @@ import uuid
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from ghostqa_api import events, github, limits, llm_keys
+from ghostqa_api.cleanup import delete_run_files
 from ghostqa_api.deps import (
     DB,
     CurrentUser,
@@ -161,12 +162,15 @@ def update_project(project_id: uuid.UUID, body: ProjectPatch, db: DB, user: Curr
 
 
 @router.delete("/projects/{project_id}", status_code=204, tags=["projects"])
-def delete_project(project_id: uuid.UUID, db: DB, user: CurrentUser):
+def delete_project(project_id: uuid.UUID, db: DB, user: CurrentUser, storage: StorageDep, background: BackgroundTasks):
+    """Delete a project with its scans, findings and files."""
     project = own_project(db, user, project_id)
     if any(r.status in (QUEUED, RUNNING) for r in project.runs):
         raise HTTPException(status.HTTP_409_CONFLICT, "Stop this project's active scans first")
+    run_ids = [r.id for r in project.runs]
     db.delete(project)
     db.commit()
+    background.add_task(delete_run_files, storage, run_ids)  # after the reply: this can take a while
     return Response(status_code=204)
 
 

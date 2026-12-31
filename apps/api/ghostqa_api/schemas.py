@@ -198,6 +198,7 @@ class RunOut(ORM):
     heartbeat_at: datetime | None
     stop_requested: bool
     retry_of: uuid.UUID | None
+    files_deleted_at: datetime | None = None  # screenshots and video were deleted because they were old
     notes: list[str] | None = None  # e.g. security checks skipped, and why
 
 

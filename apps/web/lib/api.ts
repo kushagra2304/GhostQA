@@ -63,6 +63,7 @@ export type Run = {
   worker_id: string | null;
   stop_requested: boolean;
   retry_of: string | null;
+  files_deleted_at: string | null; // screenshots and video are deleted after a while; the report stays
   notes: string[] | null;
 };
 export type Step = {

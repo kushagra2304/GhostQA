@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from ghostqa_api import events
+from ghostqa_api.cleanup import Cleaner
 from ghostqa_api.config import get_settings
 from ghostqa_api.db import get_engine, session_factory
 from ghostqa_api.demo import router as demo_router
@@ -18,22 +19,27 @@ from ghostqa_api.live import router as live_router
 from ghostqa_api.queue import get_redis
 from ghostqa_api.routes import router
 from ghostqa_api.runs import FAILED, Reaper
+from ghostqa_api.storage import get_storage
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    reaper = None
+    background = []
     if os.environ.get("GHOSTQA_DISABLE_REAPER") != "1":
         settings = get_settings()
 
         def announce(run_id):
             events.publish(get_redis(), run_id, "status", {"status": FAILED, "reason": "worker_lost"})
 
-        reaper = Reaper(session_factory(), settings.stale_after_s, on_reap=announce)
-        reaper.start()
+        background = [
+            Reaper(session_factory(), settings.stale_after_s, on_reap=announce),
+            Cleaner(session_factory(), get_storage),
+        ]
+    for task in background:
+        task.start()
     yield
-    if reaper:
-        reaper.stop()
+    for task in background:
+        task.stop()
 
 
 app = FastAPI(

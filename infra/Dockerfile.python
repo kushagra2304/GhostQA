@@ -8,15 +8,23 @@ COPY pyproject.toml README.md ./
 COPY worker ./worker
 COPY apps/api ./apps/api
 RUN pip install .
+# Both services run as this user, not root. The code stays owned by root, so they cannot change it.
+RUN useradd --create-home --uid 10001 ghostqa
 
 FROM base AS api
+USER ghostqa
 EXPOSE 8100
 # Apply database migrations, then serve.
 CMD ["sh", "-c", "cd /app/apps/api && alembic upgrade head && cd /app && uvicorn ghostqa_api.main:app --host 0.0.0.0 --port 8100"]
 
 FROM base AS worker
+# Installed outside root's home, so the ghostqa user can start the browser.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 # Chromium and its system libraries, matching the installed Playwright version
 # (libatomic1 is needed by Playwright's bundled Node before --with-deps can run).
-RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/*     && python -m playwright install --with-deps chromium
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/* \
+    && python -m playwright install --with-deps chromium \
+    && chmod -R a+rX /ms-playwright
+USER ghostqa
 # One RQ worker per container; each job (scan) runs in its own forked process with its own browser.
 CMD ["sh", "-c", "rq worker ${GHOSTQA_QUEUE:-ghostqa} --url ${REDIS_URL}"]

@@ -18,17 +18,19 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote, urlencode
 
 import httpx
 
+from ghostqa_api.cleanup import keep_files_days
 from ghostqa_api.config import get_settings
 from ghostqa_api.files import signed_url
 from ghostqa_api.models import Finding
 
 API = "https://api.github.com"
 REPO_RE = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
-ISSUE_SCREENSHOT_TTL_S = 30 * 24 * 3600  # screenshot links in an issue last 30 days
+ISSUE_SCREENSHOT_DAYS = 30  # screenshot links in an issue last this long, or until the file is deleted
 PREFILL_MAX_BODY = 6000  # GitHub's new-issue URL stops working around 8 KB
 DETAIL_KEYS = ("request", "status", "href", "src", "element", "selector", "duration_ms", "url")
 STACK_NAMES = {"nextjs": "Next.js", "express": "Express", "django_fastapi": "Django / FastAPI", "nginx": "Nginx"}
@@ -112,12 +114,24 @@ def _absolute(path: str | None, base: str) -> str | None:
     return f"{base.rstrip('/')}{path}" if path else None
 
 
+def _screenshot_expiry(run) -> datetime:
+    """When the screenshot link in an issue stops working."""
+    expires = datetime.now(UTC) + timedelta(days=ISSUE_SCREENSHOT_DAYS)
+    keep = keep_files_days()
+    if keep and run.finished_at:
+        finished = run.finished_at if run.finished_at.tzinfo else run.finished_at.replace(tzinfo=UTC)
+        expires = min(expires, finished + timedelta(days=keep))
+    return expires
+
+
 def issue_body(f: Finding, *, short: bool = False) -> str:
     """Markdown for the issue. `short` keeps it small enough for a prefilled link."""
     s = get_settings()
     run = f.run
     finding_url = f"{s.dashboard_url}/runs/{run.id}/findings/{f.id}"
-    shot_path = signed_url(f.evidence_files[0], ISSUE_SCREENSHOT_TTL_S) if f.evidence_files else None
+    expires = _screenshot_expiry(run)
+    ttl_s = int((expires - datetime.now(UTC)).total_seconds())
+    shot_path = signed_url(f.evidence_files[0], ttl_s) if f.evidence_files and ttl_s > 0 else None
     shot = _absolute(shot_path, s.public_api_url)
     found = run.finished_at or run.created_at
     out = [
@@ -138,7 +152,7 @@ def issue_body(f: Finding, *, short: bool = False) -> str:
         out.append("")
     if shot:
         out += ["### Screenshot", "", f"![Screenshot at the moment GhostQA found it]({shot})", ""]
-        out += ["<sub>The screenshot link expires after 30 days.</sub>", ""]
+        out += [f"<sub>The screenshot link stops working on {expires:%Y-%m-%d}.</sub>", ""]
     out += ["### How to fix", ""]
     fixes = f.details.get("fixes")
     if isinstance(fixes, dict) and fixes:

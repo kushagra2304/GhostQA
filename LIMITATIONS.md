@@ -51,7 +51,9 @@ GhostQA is a careful QA engineer's check of a site you own, not a penetration te
   managed database backups (back up the Postgres and storage volumes yourself).
 - **No teams or roles.** One user owns each project. No SSO.
 - **GitHub only**, one repository per project. No Jira/Linear/Slack yet. Screenshot links inside
-  GitHub issues expire after 30 days (the link back to GhostQA does not).
+  GitHub issues expire after 30 days, or when the file is deleted (the link back to GhostQA does not).
+- **Files are temporary on the hosted service.** Screenshots and video are deleted 7 days after a scan;
+  the report stays.
 - **Domain verification is checked once**, not periodically.
 - **Hosted mode and DNS rebinding:** private-address checks resolve names when a request is made;
   blocking the workers' egress to private ranges with a firewall closes the remaining gap

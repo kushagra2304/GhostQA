@@ -282,6 +282,13 @@ function Report({ run, project }: { run: Run; project: Project | null }) {
           </AlertDescription>
         </Alert>
       )}
+      {run.files_deleted_at && (
+        <Alert className="print:hidden">
+          <Info />
+          <AlertTitle>The recording and screenshots were deleted</AlertTitle>
+          <AlertDescription>GhostQA keeps them for a limited time. The problems and actions below are still complete.</AlertDescription>
+        </Alert>
+      )}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
         <Stat label="Problems found" value={open.length} hint={summarize(counts)} />
         <Stat label="Pages covered" value={run.pages_visited} />
