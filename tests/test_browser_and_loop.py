@@ -174,6 +174,39 @@ def test_decider_requires_an_api_key():
         OpenRouterDecider(LLMSettings(model="m", api_key=None, base_url="http://x"))
 
 
+def test_free_models_fall_back_only_to_other_free_models(monkeypatch):
+    from worker.config import DEFAULT_MODEL, LLMSettings, fallback_models
+
+    monkeypatch.delenv("GHOSTQA_FALLBACK_MODELS", raising=False)
+    names = fallback_models(DEFAULT_MODEL)
+    assert names and DEFAULT_MODEL not in names and all(n.endswith(":free") for n in names)
+    assert fallback_models("google/gemini-3.1-flash-lite") == []
+    settings = LLMSettings(model=DEFAULT_MODEL, api_key="k", base_url="http://x")
+    assert OpenRouterDecider(settings, fallbacks=names).extra_body["models"] == names
+    assert "models" not in OpenRouterDecider(settings).extra_body  # benchmarks measure one model only
+
+    monkeypatch.setenv("GHOSTQA_FALLBACK_MODELS", f"a/b:free, paid/model,{DEFAULT_MODEL}")
+    assert fallback_models(DEFAULT_MODEL) == ["a/b:free"]
+    monkeypatch.setenv("GHOSTQA_FALLBACK_MODELS", "")
+    assert fallback_models(DEFAULT_MODEL) == []
+
+
+def test_a_provider_outage_is_explained(session, tmp_path):
+    import httpx2 as httpx
+    import openai
+
+    class Down(ScriptedDecider):
+        def decide(self, system, user, screenshot):
+            request = httpx.Request("POST", "http://x/chat/completions")
+            raise openai.InternalServerError(
+                "Error code: 503 - Provider returned error", response=httpx.Response(503, request=request), body=None
+            )
+
+    log = Explorer(session, Down([]), Budget(max_steps=10), tmp_path).run()
+    assert log.status == "failed" and log.stop_reason == "llm_error"
+    assert "not a problem with your site" in log.error and "503" in log.error
+
+
 def test_rate_limit_stops_the_run_cleanly(session, tmp_path):
     import httpx2 as httpx
     import openai

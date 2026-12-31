@@ -40,11 +40,12 @@ def make_decider(model: str, api_key: str | None = None):
 
     from ghostqa_api.llm_keys import NO_KEY
     from worker.agent.llm import LLMFormJudge, OpenRouterDecider
-    from worker.config import LLMSettings
+    from worker.config import LLMSettings, fallback_models
 
     if not api_key:
         raise RuntimeError(NO_KEY)
-    decider = OpenRouterDecider(replace(LLMSettings.from_env(model), api_key=api_key))
+    settings = replace(LLMSettings.from_env(model), api_key=api_key)
+    decider = OpenRouterDecider(settings, fallbacks=fallback_models(settings.model))
     return decider, LLMFormJudge(decider)
 
 

@@ -60,7 +60,7 @@ def openrouter_prices(model: str, base_url: str) -> tuple[float, float] | None:
 class OpenRouterDecider:
     """Any chat model on OpenRouter (or another OpenAI-compatible endpoint)."""
 
-    def __init__(self, settings: LLMSettings, max_output_tokens: int = 400):
+    def __init__(self, settings: LLMSettings, max_output_tokens: int = 400, fallbacks: list[str] | None = None):
         if not settings.api_key:
             raise RuntimeError(
                 "OPENROUTER_API_KEY is not set. Create a key at https://openrouter.ai/keys and put it in "
@@ -82,6 +82,8 @@ class OpenRouterDecider:
         )
         reasoning = os.environ.get("GHOSTQA_REASONING_EFFORT")  # e.g. low; unset = model default
         self.extra_body: dict = {"usage": {"include": True}}
+        if fallbacks:  # OpenRouter tries these, in order, when the main model's provider fails
+            self.extra_body["models"] = fallbacks
         if reasoning:
             self.extra_body["reasoning"] = {"effort": reasoning}
 

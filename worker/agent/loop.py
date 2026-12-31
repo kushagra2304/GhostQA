@@ -69,6 +69,20 @@ def _is_llm_api_error(e: Exception) -> bool:
     return isinstance(e, openai.APIError)
 
 
+def _llm_error_message(e: Exception) -> str:
+    """What the report says when the model provider ended the scan."""
+    status = getattr(e, "status_code", None)
+    detail = str(e).splitlines()[0][:200] if str(e) else type(e).__name__
+    if status is not None and status >= 500:
+        return (
+            "The AI model's provider is not responding. This is not a problem with your site. "
+            f"Try again in a few minutes. ({detail})"
+        )
+    if status == 429:
+        return f"The AI model's request limit was reached. Free models have a daily limit. ({detail})"
+    return detail
+
+
 def _event_note(events: list[PageEvent]) -> str:
     if not events:
         return ""
@@ -256,7 +270,7 @@ class Explorer:
             rate_limited = getattr(e, "status_code", None) == 429
             log.status = "failed"
             log.stop_reason = "llm_rate_limited" if rate_limited else "llm_error"
-            log.error = str(e).splitlines()[0][:300]
+            log.error = _llm_error_message(e)
         finally:
             self._finish()
         return log

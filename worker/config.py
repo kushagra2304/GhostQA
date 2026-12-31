@@ -14,7 +14,18 @@ load_dotenv(REPO_ROOT / ".env")
 # Free NVIDIA vision model on OpenRouter (costs nothing; rate-limited). Paid alternative:
 # google/gemini-3.1-flash-lite (about $0.15 per 100-step run).
 DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+# Tried in this order when a free model's provider is down or busy. All free, and all can read screenshots.
+FREE_FALLBACK_MODELS = "meta/muse-ember-1.1:free,google/gemma-4-31b-it:free"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+def fallback_models(model: str) -> list[str]:
+    """Models OpenRouter may use when `model` fails. Only free models get them, and only free ones are used,
+    so a scan never costs money by surprise. GHOSTQA_FALLBACK_MODELS replaces the list; empty turns it off."""
+    if not model.endswith(":free"):
+        return []
+    names = os.environ.get("GHOSTQA_FALLBACK_MODELS", FREE_FALLBACK_MODELS).split(",")
+    return [n for n in (name.strip() for name in names) if n.endswith(":free") and n != model]
 
 
 @dataclass(frozen=True)
