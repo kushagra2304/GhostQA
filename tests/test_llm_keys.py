@@ -94,6 +94,7 @@ def test_keys_are_per_user(env, openrouter):
 
 
 def test_hosted_ai_scan_needs_your_own_key(env, openrouter, hosted, monkeypatch):
+    monkeypatch.setenv("GHOSTQA_ACTIVE_SCANS_PER_USER", "0")  # this test starts two scans in a row
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-v1-server-key-not-for-users")
     auth = signup(env.client)
     p = _verified_project(env, auth)

@@ -7,11 +7,11 @@ import uuid
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from ghostqa_api import events, github, llm_keys
+from ghostqa_api import events, github, limits, llm_keys
 from ghostqa_api.deps import (
     DB,
     CurrentUser,
@@ -71,7 +71,8 @@ DEFAULT_MODEL = os.environ.get("GHOSTQA_MODEL", "nvidia/nemotron-3.5-super-vl:fr
 
 
 @router.post("/auth/register", response_model=TokenOut, status_code=201, tags=["auth"])
-def register(body: RegisterIn, db: DB):
+def register(body: RegisterIn, request: Request, db: DB, redis: RedisDep):
+    limits.check_signup(redis, limits.client_address(request))
     user = User(email=body.email.lower(), name=body.name, password_hash=hash_password(body.password))
     db.add(user)
     try:
@@ -83,10 +84,13 @@ def register(body: RegisterIn, db: DB):
 
 
 @router.post("/auth/login", response_model=TokenOut, tags=["auth"])
-def login(body: LoginIn, db: DB):
+def login(body: LoginIn, request: Request, db: DB, redis: RedisDep):
+    attempt = limits.LoginAttempt(redis, limits.client_address(request), body.email)
+    attempt.start()
     user = db.scalar(select(User).where(User.email == body.email.lower()))
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Incorrect email or password")
+    attempt.succeeded()
     return TokenOut(access_token=create_token(user.id))
 
 
@@ -284,6 +288,8 @@ def _start(db, queue, redis, user: User, project: Project, body: RunIn, retry_of
     model = body.model or DEFAULT_MODEL
     if model != "crawler" and not llm_keys.can_run_ai_scan(user, project):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, llm_keys.NO_KEY)
+    if not project.is_demo:  # the demo has its own limits (demo.py)
+        limits.check_scan(db, user, body.max_steps)
     run = Run(
         project_id=project.id,
         mode=body.mode,
@@ -302,7 +308,7 @@ def _start(db, queue, redis, user: User, project: Project, body: RunIn, retry_of
         )
     )
     db.commit()
-    enqueue_run(queue, run.id)
+    enqueue_run(queue, run.id, first=project.is_demo)  # demo visitors do not wait behind users' scans
     events.publish(redis, run.id, "status", {"status": QUEUED})
     return run
 

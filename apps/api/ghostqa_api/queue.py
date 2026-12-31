@@ -24,11 +24,13 @@ def get_queue(redis: Redis | None = None) -> Queue:
     return Queue(get_settings().queue_name, connection=redis or get_redis())
 
 
-def enqueue_run(queue: Queue, run_id: uuid.UUID) -> str:
+def enqueue_run(queue: Queue, run_id: uuid.UUID, first: bool = False) -> str:
+    """Queue a scan. `first` puts it at the front, ahead of the scans already waiting."""
     job = queue.enqueue(
         "worker.jobs.process_run",
         str(run_id),
         job_id=f"run-{run_id}",
+        at_front=first,
         job_timeout=JOB_TIMEOUT_S,
         result_ttl=24 * 3600,
         failure_ttl=7 * 24 * 3600,

@@ -55,6 +55,21 @@ Check: `curl https://<api>/health` → `{"status":"ok","database":"ok","redis":"
 
 Any other Linux server with Docker works the same way: clone, then `DASHBOARD_URL=... ./setup.sh`.
 
+### Limits
+
+A hosted server limits each user, so one person cannot take all the workers. Change these in `.env`,
+then run `docker compose -f docker-compose.prod.yml up -d`. `0` means no limit.
+
+| `.env` | Default | Effect |
+|---|---|---|
+| `GHOSTQA_ACTIVE_SCANS_PER_USER` | 1 | Scans a user can have queued or running at once. |
+| `GHOSTQA_SCANS_PER_DAY` | 5 | Scans a user can start in 24 hours. |
+| `GHOSTQA_MAX_STEPS` | 100 | Steps in one scan. |
+| `GHOSTQA_SIGNUPS_PER_HOUR` | 5 | New accounts from one address. |
+
+Wrong passwords are limited everywhere, self-hosted too: 10 per account and address, and 50 per
+address, in 15 minutes. Demo scans go to the front of the queue.
+
 ## 2. The dashboard on Vercel
 
 ```bash

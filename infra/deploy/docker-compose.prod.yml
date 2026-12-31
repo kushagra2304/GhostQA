@@ -43,6 +43,15 @@ services:
       GHOSTQA_DEMO_URL: http://bugshop:3000
       GHOSTQA_DEMO_ACCOUNTS: alice@bugshop.test:password123,bob@bugshop.test:password123
       GHOSTQA_DEMO_PER_HOUR: ${GHOSTQA_DEMO_PER_HOUR:-20}
+      # Limits per user and per address (empty = the defaults in ghostqa_api/limits.py, 0 = no limit).
+      GHOSTQA_ACTIVE_SCANS_PER_USER: ${GHOSTQA_ACTIVE_SCANS_PER_USER:-}
+      GHOSTQA_SCANS_PER_DAY: ${GHOSTQA_SCANS_PER_DAY:-}
+      GHOSTQA_MAX_STEPS: ${GHOSTQA_MAX_STEPS:-}
+      GHOSTQA_SIGNUPS_PER_HOUR: ${GHOSTQA_SIGNUPS_PER_HOUR:-}
+      # Read the visitor's real address from Caddy. Without it, everyone would share one sign-in limit.
+      # Safe with "*" because this port is not published: only containers in this network can reach it,
+      # and Caddy replaces any X-Forwarded-For header a visitor sends.
+      FORWARDED_ALLOW_IPS: "*"
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
