@@ -5,9 +5,17 @@ gaps, and tells you how to fix them.
 
 ![GhostQA live view: the agent explores BugShop and problems appear as they are found](docs/media/live-view.gif)
 
-**Try it:** run `docker compose -f infra/docker-compose.yml up -d` and open
-[localhost:3200/demo](http://localhost:3200/demo). Click **Run demo scan** and watch a scan within
-seconds, no account needed. Demo video (84 s): [docs/media/ghostqa-demo.webm](docs/media/ghostqa-demo.webm).
+**[Watch the 84-second demo](docs/media/ghostqa-demo.webm)** · [Set it up in 3 commands](#setup) ·
+[Results](#results) · [How it works](#how-it-works) · [Limitations](LIMITATIONS.md)
+
+- **Explores on its own.** A vision model looks at each screen and decides what to click, type or open next.
+- **Reports bugs you can act on.** Each one has a screenshot, a video clip, steps to reproduce and a suggested fix.
+- **Checks security too.** With two test accounts it finds pages where one user can read another user's data.
+- **Runs free on your computer.** It uses free AI models by default, and there is also a crawler that needs no AI.
+
+**Built with:** Python, FastAPI, Playwright, Next.js, PostgreSQL, Redis, Docker, WebSockets, MCP, OpenRouter.
+
+## Results
 
 | | Result |
 |---|---|
@@ -23,6 +31,87 @@ how it stays safe: [docs/safety.md](docs/safety.md).
 | Watching a scan live | The report | One finding |
 |---|---|---|
 | ![Live view](docs/media/05-live-with-findings.png) | ![Report](docs/media/06-report.png) | ![Finding](docs/media/08-finding.png) |
+
+## Setup
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Git. Open Docker Desktop first and
+wait until it says **Engine running**.
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/kushagra2304/GhostQA.git
+cd GhostQA
+$env:BUGS="all"; docker compose -f infra/docker-compose.yml up -d --build
+```
+
+**macOS / Linux**
+
+```bash
+git clone https://github.com/kushagra2304/GhostQA.git
+cd GhostQA
+BUGS=all docker compose -f infra/docker-compose.yml up -d --build
+```
+
+The first build takes several minutes. `BUGS=all` turns on the bugs planted in BugShop, the demo store; without it
+the store is clean and a scan has almost nothing to find.
+
+### Your first scan
+
+1. Open [localhost:3200/demo](http://localhost:3200/demo) and click **Run demo scan**. No account or key needed.
+2. Open [localhost:3200/replay](http://localhost:3200/replay) to step through a recorded run of the AI explorer.
+
+### Scan your own site with the AI explorer
+
+1. Get a free key at [openrouter.ai/keys](https://openrouter.ai/keys).
+2. Open [localhost:3200](http://localhost:3200), create an account and add the key in **Settings**.
+3. Add your site as a project, choose **AI explorer** and start a scan.
+
+Free OpenRouter accounts get about 50 AI requests a day and each step uses at least one, so start with 30 steps.
+If the free model's provider is down, the scan moves on to other free models by itself, never to a paid one. Only
+scan sites you own or have permission to test.
+
+Instead of adding a key in Settings, you can copy `.env.example` to `.env` and put `OPENROUTER_API_KEY` there.
+Every user of your copy who has no key of their own then uses yours.
+
+### Addresses
+
+| Service | URL |
+|---|---|
+| Dashboard | http://localhost:3200 |
+| API docs | http://localhost:8100/docs |
+| BugShop (demo store) | http://localhost:3000, or `http://bugshop:3000` as a scan target |
+| Postgres | `postgresql://ghostqa:ghostqa@localhost:5433/ghostqa` |
+| Redis | `redis://localhost:6379` |
+| Storage | S3 API http://localhost:9000, console http://localhost:9001, key `ghostqa` / `ghostqa-secret` |
+
+### Stop and update
+
+```bash
+docker compose -f infra/docker-compose.yml down             # stop; your scans are kept (adding -v deletes them)
+docker compose -f infra/docker-compose.yml up -d --build    # after a git pull (set BUGS=all again for the demo)
+```
+
+### If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified` | Docker Desktop is not running. Open it, wait for **Engine running**, try again. |
+| `port is already allocated` | Another program uses that port. Close it, or change the first number under `ports` in `infra/docker-compose.yml`. |
+| The demo scan finds almost nothing | BugShop was started without `BUGS=all`. Run the start command again with it. |
+| "The AI model's provider is not responding" | The free models are down. Try again in a few minutes, or use **Quick crawl (no AI)**. |
+| "The AI model's request limit was reached" | The free daily limit is used up. It resets at 00:00 UTC. |
+| Anything else | `docker compose -f infra/docker-compose.yml logs api worker` |
+
+### Development
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows; on macOS/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m playwright install chromium
+pytest
+```
 
 ## How it works
 
@@ -52,45 +141,22 @@ video position, network log, steps to reproduce) is recorded as it happens.
 ## Repository layout
 
 ```
-apps/web/          Next.js dashboard and live view (Phase 4)
-apps/api/          FastAPI backend, DB models, queue, storage (Phase 3)
-worker/            agent, detectors, security    (Phases 1-2, 6-7)
-mcp_server/        MCP server for Claude / MCP clients (Phase 8)
+apps/web/          Next.js dashboard and live view
+apps/api/          FastAPI backend, DB models, queue, storage
+worker/            agent, detectors, security
+mcp_server/        MCP server for Claude / MCP clients
 benchmarks/
   bugshop/         demo store with 20 planted bugs + answer_key.yaml
-  juice_shop/      OWASP Juice Shop config       (Phase 7)
+  juice_shop/      OWASP Juice Shop config
 infra/             docker-compose.yml, deploy/ (Oracle or Google Cloud + Vercel)
 docs/              benchmarks, evals, safety, deploy, mcp
 LIMITATIONS.md     what GhostQA does not do
 tests/             Python tests
 ```
 
-## Quick start
+## The dashboard
 
-```bash
-# Local services: Postgres, Redis, S3 storage (RustFS) and BugShop
-docker compose -f infra/docker-compose.yml up -d              # BugShop clean
-BUGS=all docker compose -f infra/docker-compose.yml up -d     # all 20 bugs on
-
-# Python tooling
-python -m venv .venv
-.venv/Scripts/activate        # Windows  (source .venv/bin/activate on macOS/Linux)
-pip install -r requirements-dev.txt
-python -m playwright install chromium
-pytest
-```
-
-| Service  | URL |
-|----------|-----|
-| BugShop  | http://localhost:3000 |
-| Postgres | `postgresql://ghostqa:ghostqa@localhost:5433/ghostqa` |
-| Redis    | `redis://localhost:6379` |
-| Storage  | S3 API http://localhost:9000, console http://localhost:9001, key `ghostqa` / `ghostqa-secret` |
-
-## The dashboard (Phase 4)
-
-`docker compose -f infra/docker-compose.yml up -d --build` and open **http://localhost:3200**.
-Click **Sign in**, create an account, add a project (the demo shop is `http://bugshop:3000`), start a scan.
+After [setup](#setup), open **http://localhost:3200**. Click **Sign in**, create an account, add a project (the demo shop is `http://bugshop:3000`), start a scan.
 
 - **Live view:** the agent's current screen, step counter, problems as they are found, and every
   action with the agent's reason. Fed by a WebSocket (`/runs/{id}/live`) that replays recent events
@@ -102,7 +168,7 @@ Click **Sign in**, create an account, add a project (the demo shop is `http://bu
 - Screenshots and video come from object storage through short-lived signed links from the API
   (with byte ranges so the video can seek).
 
-## The platform (Phase 3)
+## The platform
 
 ```
  client ──REST──> FastAPI (:8100) ──> Postgres (users, projects, runs, steps, findings, audit log)
@@ -128,7 +194,7 @@ python infra/smoke_test.py                                    # 2 parallel scans
 - **Model:** any OpenRouter model, or `"crawler"`, a free no-LLM link crawler (baseline / smoke tests).
 - Inside the stack the target is `http://bugshop:3000`. Postgres is on host port **5433**, the API on **8100**.
 
-## Explore an app (Phase 1)
+## Explore an app
 
 ```bash
 pip install -r requirements-dev.txt         # installs the `ghostqa` command
@@ -137,7 +203,7 @@ cp .env.example .env                        # then put your OpenRouter key in .e
 
 ghostqa explore http://localhost:3000 --max-steps 100
 ghostqa explore http://localhost:3000 --headed --max-cost 0.20   # watch the browser
-python benchmarks/bugshop/check_explore.py runs/<run-id>/run.json  # Phase 1 definition of done
+python benchmarks/bugshop/check_explore.py runs/<run-id>/run.json  # did it cover the main flows?
 ```
 
 Each step, the agent **observes** (screenshot + a numbered list of the page's
@@ -156,9 +222,10 @@ traced with [Agent Doctor](https://github.com/kushagra2304/agent-doctor):
 `agent-doctor show last`, `agent-doctor analyze last`.
 
 The model is any OpenRouter model (`--model`). Default: the free
-`nvidia/nemotron-3.5-super-vl:free` (vision + JSON output, $0, rate-limited).
+`nvidia/nemotron-3.5-super-vl:free` (vision + JSON output, $0, rate-limited). Dashboard scans fall back to other free
+models when its provider is down (`GHOSTQA_FALLBACK_MODELS`).
 
-## Bug detection (Phase 2)
+## Bug detection
 
 Nine plain-code detectors watch every step (`worker/detectors/`, one file each):
 
@@ -194,7 +261,7 @@ python benchmarks/ai_benchmark.py                                             # 
 python benchmarks/publish_replay.py runs/<id>                                 # put an AI run on /replay
 ```
 
-## Security mode (Phases 6-7)
+## Security mode
 
 Only on sites you have proven you own (DNS TXT record or `.well-known` file; localhost and
 private networks are exempt), and only after confirming you have permission. It never sends
@@ -229,7 +296,7 @@ python benchmarks/juice_shop/run.py     # after: docker compose -f benchmarks/ju
 
 How each safety rule is enforced: [docs/safety.md](docs/safety.md).
 
-## Integrations and launch (Phase 8)
+## Integrations and launch
 
 - **GitHub issues.** Link a repository on the project page. Each finding gets a **File GitHub
   issue** button: the issue has the description, steps to reproduce, the screenshot, the fix and a
@@ -248,7 +315,7 @@ How each safety rule is enforced: [docs/safety.md](docs/safety.md).
   Cloud's free ARM tier or Google Cloud) with automatic HTTPS. `GHOSTQA_HOSTED=1` makes a public server refuse private addresses and
   require a verified domain for every scan: [docs/deploy.md](docs/deploy.md).
 
-## Evals (Phase 5)
+## Evals
 
 [docs/evals.md](docs/evals.md) has the method and all numbers. Highlights:
 
