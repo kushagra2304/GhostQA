@@ -1,8 +1,11 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { SpotTheBugs } from "@/components/spot-the-bugs";
 import { buttonVariants } from "@/components/ui/button";
+import { aiBenchmark } from "@/lib/ai-benchmark";
 import { cn } from "@/lib/utils";
+import checkout from "@/public/home/ai-checkout.webp";
 
 // The public home page. It is static and never calls the API, so it still works when the server is down.
 // Set NEXT_PUBLIC_GITHUB_URL (for example on Vercel) to show the link to the code.
@@ -30,6 +33,14 @@ const RESULTS = [
   { test: "False alarms on a clean copy of the store", result: "0" },
   { test: "OWASP Juice Shop, a practice target we did not write", result: "Correct findings in 5 of 16 categories, 0 false alarms" },
 ];
+
+if (aiBenchmark) {
+  const { planted, foundMean, foundMin, foundMax, bugRuns, maxSteps } = aiBenchmark;
+  RESULTS.push({
+    test: `AI explorer on its own in BugShop, up to ${maxSteps} steps, ${bugRuns} runs`,
+    result: `${foundMean} of ${planted} found on average (${foundMin} to ${foundMax})`,
+  });
+}
 
 export default function HomePage() {
   return (
@@ -78,6 +89,24 @@ export default function HomePage() {
         </div>
       </section>
 
+      <section aria-labelledby="ai" className="grid items-center gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,6fr)_minmax(0,3fr)]">
+        <Link href="/replay" className="block overflow-hidden rounded-md border" tabIndex={-1} aria-hidden>
+          <Image src={checkout} alt="" sizes="(min-width: 1024px) 720px, 100vw" className="h-auto w-full" />
+        </Link>
+        <div>
+          <h2 id="ai" className="text-2xl font-semibold tracking-tight">
+            See the AI think
+          </h2>
+          <p className="mt-3 text-muted-foreground">
+            In this recorded run the AI signs up, puts a bag in the cart, fills in the checkout and places an order. Step
+            through what it saw, what it did and why.
+          </p>
+          <Link href="/replay" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "mt-5 h-11 px-5 text-base")}>
+            Replay the AI run
+          </Link>
+        </div>
+      </section>
+
       <section aria-labelledby="how">
         <h2 id="how" className="text-2xl font-semibold tracking-tight">
           How it works
@@ -100,8 +129,9 @@ export default function HomePage() {
             How well it works
           </h2>
           <p className="mt-3 text-muted-foreground">
-            These tests follow a fixed route or simple links, so they measure the checks. How much the AI explorer finds on
-            its own has not been measured yet.
+            {aiBenchmark
+              ? "The first four tests follow a fixed route or simple links, so they measure the checks. The last one lets the AI find its own way."
+              : "These tests follow a fixed route or simple links, so they measure the checks. How much the AI explorer finds on its own has not been measured yet."}
           </p>
         </div>
         <table className="w-full self-start text-left">

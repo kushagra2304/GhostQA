@@ -122,7 +122,11 @@ export default function DemoPage() {
       <p className="mt-6 text-sm text-muted-foreground">
         The demo uses the free no-AI explorer
         {info?.max_steps ? ` with up to ${info.max_steps} steps` : ""}, so it is fast and costs nothing. Your own
-        scans can use the AI explorer, which also logs in, fills in forms and tries real user flows.{" "}
+        scans can use the AI explorer, which also logs in, fills in forms and tries real user flows:{" "}
+        <Link href="/replay" className="font-medium text-foreground underline">
+          watch a recorded AI run
+        </Link>
+        .{" "}
         <Link href="/register" className="font-medium text-foreground underline">
           Scan your own site
         </Link>

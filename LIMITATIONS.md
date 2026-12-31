@@ -5,8 +5,9 @@ What GhostQA does not do (yet), and where it is weak. The numbers behind these a
 
 ## Exploring
 
-- **The AI explorer is measured only on BugShop's flows, not yet on full 5x recall runs.** The free
-  model allows about 50 calls a day, so the full AI-agent benchmark (5 runs × 100 steps) is pending.
+- **The AI explorer is measured only on BugShop, and in short runs.** The free
+  model allows about 50 calls a day, so the AI benchmark is spread over several days
+  (`benchmarks/ai_benchmark.py`); see [docs/evals.md](docs/evals.md) for what is finished.
   The detectors themselves are measured with a scripted tour: 20/20 on BugShop.
 - **The no-AI crawler only follows links.** Apps whose navigation is buttons (many single-page apps)
   are barely explored by it: on OWASP Juice Shop it reached one page. The AI explorer clicks buttons

@@ -15,7 +15,7 @@ seconds, no account needed. Demo video (84 s): [docs/media/ghostqa-demo.webm](do
 | BugShop, 11 planted security holes | **11/11**, broken access control (IDOR) found in **5/5** runs |
 | OWASP Juice Shop (not written by us) | correct findings in **5 of 16** vulnerability categories, **0 false alarms** |
 | Agent cost | **36% fewer tokens per step** with the same decisions ([evals](docs/evals.md)) |
-| Full AI-agent recall runs | pending (free-model daily quota) |
+| AI explorer on its own | see [evals](docs/evals.md#the-ai-explorer-on-its-own); [replay a real AI run](apps/web/app/replay/page.tsx) at `/replay` |
 
 Details: [docs/benchmarks.md](docs/benchmarks.md) · what it cannot do: [LIMITATIONS.md](LIMITATIONS.md) ·
 how it stays safe: [docs/safety.md](docs/safety.md).
@@ -184,12 +184,14 @@ steps to reproduce generated from the step log, and a fix hint. Output:
 | Run | Recall (20 planted bugs) | Precision | False alarms (clean app) | Cost |
 |---|---|---|---|---|
 | Scripted tour (perfect exploration, measures the detectors alone) | **20/20 (100%)** | **100%** | **0** | $0 |
-| Live agent, free `nvidia/nemotron-3.5-super-vl:free` | pending (free-tier daily cap) | | | $0 |
+| AI explorer on its own | see [docs/evals.md](docs/evals.md#the-ai-explorer-on-its-own) | | | |
 
 ```bash
 python benchmarks/score.py --tour --bugs all --url http://localhost:3000      # detectors alone
 python benchmarks/score.py --explore --bugs all --url http://localhost:3000   # the real agent
 python benchmarks/score.py --run runs/<id> --bugs none                        # score a finished run
+python benchmarks/ai_benchmark.py                                             # AI benchmark, resumes daily
+python benchmarks/publish_replay.py runs/<id>                                 # put an AI run on /replay
 ```
 
 ## Security mode (Phases 6-7)

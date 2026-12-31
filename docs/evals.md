@@ -90,13 +90,29 @@ On every push (`.github/workflows/ci.yml`), with no API key needed:
 - `tests/test_agent_config.py`: on the captured BugShop screens, `lean` must stay
   ≥25% smaller than baseline and keep every on-screen element.
 
+## The AI explorer on its own
+
+The end-to-end question: with nobody steering, how many of the 20 planted bugs does the AI run into?
+
+```bash
+python benchmarks/ai_benchmark.py            # as many runs as today's quota allows; run it again to carry on
+python benchmarks/ai_benchmark.py --status   # progress
+```
+
+The plan is 5 runs with every bug on and 2 on the clean shop, each on a freshly started BugShop. On OpenRouter's
+free tier (50 requests a day) a run is 40 steps, so the series takes a week; with a paid model, or after buying
+$10 of credits, a run is 100 steps. Runs that break off are not counted. All finished runs are, good or bad.
+
+<!-- ai-benchmark:start -->
+No results yet: at least 3 runs with bugs and 1 clean run are needed.
+<!-- ai-benchmark:end -->
+
 ## Not measured yet (honest gaps)
 
 - **Full AI-agent recall with 5 runs per config.** The account is on OpenRouter's
   free tier (~50 model requests per day); one 100-step run needs ~100. The
   fixed-input eval was designed to fit that budget. To run the full protocol:
-  `python benchmarks/score.py --explore --bugs all --repeat 5 --config lean` (and
-  `--config baseline`), then the same with `--bugs none`.
+  `python benchmarks/ai_benchmark.py --config lean`, then the same with `--config baseline`.
 - **Cheaper model for navigation.** The default model is already free; the paid
   alternative (`google/gemini-3.1-flash-lite`) was not compared.
 - Fixed-input eval sample: 8 screens, 1 model, 1 call per config per screen. The

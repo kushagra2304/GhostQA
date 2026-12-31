@@ -1,0 +1,332 @@
+{
+  "model": "nvidia/nemotron-3.5-super-vl:free",
+  "recorded": "2026-12-02",
+  "totalSteps": 71,
+  "firstStep": 2,
+  "lastStep": 41,
+  "checkedForBugs": false,
+  "steps": [
+    {
+      "index": 2,
+      "page": "/",
+      "action": "Click “Sign up”",
+      "reason": "Clicking Sign up to start the registration flow with test data.",
+      "result": "navigated to /signup",
+      "found": []
+    },
+    {
+      "index": 3,
+      "page": "/signup",
+      "action": "Type “GhostQA Test User” into “Full name”",
+      "reason": "Enter full name in signup form",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 4,
+      "page": "/signup",
+      "action": "Type “ghostqa+85a9ba52@example.com” into “Email”",
+      "reason": "Entering email into the signup form to continue account creation.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 5,
+      "page": "/signup",
+      "action": "Type the test password into “Password (at least 8 characters)”",
+      "reason": "Fill in the password field with the test password before submitting the signup form.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 6,
+      "page": "/signup",
+      "action": "Click “Sign up”",
+      "reason": "Submit the signup form to create the GhostQA Test User account.",
+      "result": "navigated to /",
+      "found": []
+    },
+    {
+      "index": 7,
+      "page": "/",
+      "action": "Click “Canvas Weekender Bag”",
+      "reason": "Open the Canvas Weekender Bag product page to view details and potentially add to cart",
+      "result": "navigated to /products/2",
+      "found": []
+    },
+    {
+      "index": 8,
+      "page": "/products/2",
+      "action": "Click “Add to cart”",
+      "reason": "Add the Canvas Weekender Bag to the cart to continue the shopping flow.",
+      "result": "page content changed (3 requests)",
+      "found": []
+    },
+    {
+      "index": 9,
+      "page": "/products/2",
+      "action": "Click “Cart”",
+      "reason": "Open the cart to review the added item before checkout.",
+      "result": "navigated to /cart",
+      "found": []
+    },
+    {
+      "index": 10,
+      "page": "/cart",
+      "action": "Click “Proceed to checkout”",
+      "reason": "Proceed to checkout to continue the purchase flow with the item in cart.",
+      "result": "navigated to /checkout",
+      "found": []
+    },
+    {
+      "index": 11,
+      "page": "/checkout",
+      "action": "Type “GhostQA Test User” into “Full name”",
+      "reason": "Fill in the full name field on the checkout form with test data.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 12,
+      "page": "/checkout",
+      "action": "Type “1 Test Street, Testville 12345” into “Street address”",
+      "reason": "Fill in the street address field as part of completing the checkout form.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 13,
+      "page": "/checkout",
+      "action": "Type “Testville” into “City”",
+      "reason": "Fill in the City field to continue the checkout process before placing the order.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 14,
+      "page": "/checkout",
+      "action": "Type “12345” into “Postal code”",
+      "reason": "Fill in the required postal code field to complete the shipping address form.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 15,
+      "page": "/checkout",
+      "action": "Click “Place order”",
+      "reason": "Place the order to complete the checkout flow and see the order confirmation page.",
+      "result": "navigated to /orders/1004",
+      "found": []
+    },
+    {
+      "index": 16,
+      "page": "/orders/1004",
+      "action": "Click “Orders”",
+      "reason": "Navigate to order history page to view all orders.",
+      "result": "navigated to /orders",
+      "found": []
+    },
+    {
+      "index": 17,
+      "page": "/orders",
+      "action": "Click “Profile”",
+      "reason": "Navigate to the profile page to view/edit user profile information.",
+      "result": "navigated to /profile",
+      "found": []
+    },
+    {
+      "index": 18,
+      "page": "/profile",
+      "action": "Type “+1 555 0199” into “Phone (optional)”",
+      "reason": "Testing profile edit by entering phone number into the optional phone field before saving changes.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 19,
+      "page": "/profile",
+      "action": "Click “Save changes”",
+      "reason": "Save the profile changes after entering the phone number.",
+      "result": "page content changed (3 requests)",
+      "found": []
+    },
+    {
+      "index": 20,
+      "page": "/profile",
+      "action": "Click “Search”",
+      "reason": "Navigate to search page to test searching for 'bag' as specified in test data.",
+      "result": "navigated to /search",
+      "found": []
+    },
+    {
+      "index": 21,
+      "page": "/search",
+      "action": "Type “bag” into “Search products”",
+      "reason": "Type 'bag' into the search field to test the search functionality.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 22,
+      "page": "/search",
+      "action": "Click “Search”",
+      "reason": "Click the Search button to execute the search for 'bag' and view product results.",
+      "result": "navigated to /search",
+      "found": []
+    },
+    {
+      "index": 23,
+      "page": "/search",
+      "action": "Click “Help & FAQ”",
+      "reason": "Click Help & FAQ link to explore the help page",
+      "result": "navigated to /help",
+      "found": []
+    },
+    {
+      "index": 24,
+      "page": "/help",
+      "action": "Scroll down",
+      "reason": "Wait for help articles to load and see more page content by scrolling down.",
+      "result": "no visible effect",
+      "found": []
+    },
+    {
+      "index": 25,
+      "page": "/help",
+      "action": "Click “Shipping policy”",
+      "reason": "Visit the shipping policy page to explore more of the help section.",
+      "result": "navigated to /shipping",
+      "found": []
+    },
+    {
+      "index": 26,
+      "page": "/shipping",
+      "action": "Type “ghostqa+85a9ba52@example.com” into “Get our newsletter”",
+      "reason": "Try subscribing to the newsletter with the test email address on the shipping page footer.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 27,
+      "page": "/shipping",
+      "action": "Click “Subscribe”",
+      "reason": "Complete the newsletter subscription by clicking Subscribe after entering the email.",
+      "result": "page content changed (1 requests)",
+      "found": []
+    },
+    {
+      "index": 28,
+      "page": "/shipping",
+      "action": "Click “Products”",
+      "reason": "Navigate to the products page to browse items, a key user flow not yet completed.",
+      "result": "navigated to /products",
+      "found": []
+    },
+    {
+      "index": 29,
+      "page": "/products",
+      "action": "Click “Classic Cotton Tee”",
+      "reason": "Open a product detail page to prepare for adding to cart and checkout flow.",
+      "result": "navigated to /products/1",
+      "found": []
+    },
+    {
+      "index": 30,
+      "page": "/products/1",
+      "action": "Click “Add to cart”",
+      "reason": "Add the Classic Cotton Tee to the cart to continue the purchase flow.",
+      "result": "page content changed (3 requests)",
+      "found": []
+    },
+    {
+      "index": 31,
+      "page": "/products/1",
+      "action": "Click “Cart”",
+      "reason": "Open the cart to verify the added item is there before proceeding to checkout.",
+      "result": "navigated to /cart",
+      "found": []
+    },
+    {
+      "index": 32,
+      "page": "/cart",
+      "action": "Click “Proceed to checkout”",
+      "reason": "Proceed to checkout to continue the purchase flow after adding an item to the cart.",
+      "result": "navigated to /checkout",
+      "found": []
+    },
+    {
+      "index": 33,
+      "page": "/checkout",
+      "action": "Type “GhostQA Test User” into “Full name”",
+      "reason": "Fill in the Full name field with test user name as part of completing the shipping address form before placing an order.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 34,
+      "page": "/checkout",
+      "action": "Type “1 Test Street, Testville 12345” into “Street address”",
+      "reason": "Fill in the street address field as part of completing the checkout form.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 35,
+      "page": "/checkout",
+      "action": "Type “Testville” into “City”",
+      "reason": "Fill in the City field to continue the checkout process.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 36,
+      "page": "/checkout",
+      "action": "Type “12345” into “Postal code”",
+      "reason": "Fill in the required Postal code field before placing the order.",
+      "result": "page content changed",
+      "found": []
+    },
+    {
+      "index": 37,
+      "page": "/checkout",
+      "action": "Click “Place order”",
+      "reason": "Place the order to complete the checkout flow after filling in all shipping address fields.",
+      "result": "navigated to /orders/1005",
+      "found": []
+    },
+    {
+      "index": 38,
+      "page": "/orders/1005",
+      "action": "Click “Back to order history”",
+      "reason": "Navigate back to order history to view all orders and continue exploring the app.",
+      "result": "navigated to /orders",
+      "found": []
+    },
+    {
+      "index": 39,
+      "page": "/orders",
+      "action": "Click “Profile”",
+      "reason": "Navigate to profile page to view/edit user information as part of exploring main user flows.",
+      "result": "navigated to /profile",
+      "found": []
+    },
+    {
+      "index": 40,
+      "page": "/profile",
+      "action": "Click “Save changes”",
+      "reason": "Test saving profile changes to complete the profile edit flow.",
+      "result": "page content changed (3 requests)",
+      "found": []
+    },
+    {
+      "index": 41,
+      "page": "/profile",
+      "action": "Click “Log out”",
+      "reason": "Test the logout flow by clicking the Log out button on the profile page.",
+      "result": "navigated to /",
+      "found": []
+    }
+  ],
+  "width": 1100,
+  "height": 688
+}
