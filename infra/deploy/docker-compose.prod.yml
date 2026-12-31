@@ -112,7 +112,7 @@ services:
 
   storage:
     logging: *logging
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.1.0  # a fixed version, so an update never surprises the stored files (amd64 and arm64)
     environment:
       RUSTFS_ACCESS_KEY: ghostqa
       RUSTFS_SECRET_KEY: ${S3_SECRET_KEY}

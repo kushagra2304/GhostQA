@@ -11,7 +11,7 @@ import type { RunStatus, Severity } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function AppHeader() {
-  const { user, demo, signOut } = useAuth();
+  const { user, ready, demo, signOut } = useAuth();
   const router = useRouter();
   return (
     <header className="border-b bg-background print:hidden">
@@ -22,7 +22,7 @@ export function AppHeader() {
         </Link>
         {user && (
           <>
-            <Link href="/" className="text-sm text-muted-foreground hover:text-foreground">
+            <Link href="/projects" className="text-sm text-muted-foreground hover:text-foreground">
               Projects
             </Link>
             {demo ? (
@@ -62,6 +62,16 @@ export function AppHeader() {
               </>
             )}
           </>
+        )}
+        {ready && !user && (
+          <nav aria-label="Account" className="ml-auto flex items-center gap-4 text-sm">
+            <Link href="/demo" className="text-muted-foreground hover:text-foreground">
+              Demo
+            </Link>
+            <Link href="/login" className="text-muted-foreground hover:text-foreground">
+              Sign in
+            </Link>
+          </nav>
         )}
       </div>
     </header>

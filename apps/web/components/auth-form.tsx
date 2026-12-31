@@ -21,7 +21,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const register = mode === "register";
 
   useEffect(() => {
-    if (user && !demo) router.replace("/");
+    if (user && !demo) router.replace("/projects");
   }, [user, demo, router]);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       const body = register ? form : { email: form.email, password: form.password };
       const { access_token } = await api<{ access_token: string }>(`/auth/${mode}`, { method: "POST", json: body });
       await signIn(access_token);
-      router.replace("/");
+      router.replace("/projects");
     } catch (err) {
       setError((err as Error).message);
     } finally {

@@ -11,6 +11,12 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "GhostQA",
   description: "An AI agent that tests your web app like a real user and reports bugs with evidence.",
+  openGraph: {
+    title: "GhostQA: seven things are broken on this page. How many can you spot?",
+    description: "An AI agent that tests your web app like a real user and reports bugs with evidence.",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

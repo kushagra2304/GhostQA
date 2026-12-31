@@ -38,7 +38,7 @@ services:
   # S3-compatible object storage for screenshots, videos and HAR files.
   # (MinIO stopped publishing Docker images; RustFS is a drop-in S3 server.)
   storage:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.1.0  # a fixed version, so an update never surprises the stored files (amd64 and arm64)
     environment:
       RUSTFS_ACCESS_KEY: ghostqa
       RUSTFS_SECRET_KEY: ghostqa-secret

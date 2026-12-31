@@ -1,7 +1,7 @@
 # Deploying GhostQA
 
 ```
- visitor ──> Vercel (dashboard, Next.js) ──HTTPS/WSS──> Google Cloud VM
+ visitor ──> Vercel (dashboard, Next.js) ──HTTPS/WSS──> One server (Oracle or Google Cloud)
                                                          ├─ Caddy (HTTPS, Let's Encrypt)
                                                          ├─ API (FastAPI)  ── Postgres, Redis, storage
                                                          ├─ 2 workers (Chromium)
@@ -9,9 +9,49 @@
 ```
 
 The dashboard is a static-friendly Next.js app on Vercel. Everything that runs browsers stays on
-one VM, because scans need long-running processes with Chromium (not serverless functions).
+one server, because scans need long-running processes with Chromium (not serverless functions).
 
-## 1. The API and workers on Google Cloud
+Pick one server:
+
+| | Cost | Good for |
+|---|---|---|
+| [Oracle Cloud Always Free](#1a-oracle-cloud-free) | Free | A demo that stays online |
+| [Google Cloud](#1b-google-cloud) | About $25/month, or trial credit | Being online today with one command |
+
+## 1a. Oracle Cloud (free)
+
+The [Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+allowance covers an ARM server with 2 cores and 12 GB of memory. Oracle can change it, and can take back
+a free server that sits idle for a week, so keep a copy of `infra/deploy/.env`.
+
+1. **Create the server.** Compute > Instances > Create instance. Image: **Ubuntu 24.04**. Shape: **Ampere,
+   VM.Standard.A1.Flex, 2 OCPUs, 12 GB**. Give it a public IPv4 address and save the SSH key.
+   "Out of host capacity" means the free servers are taken right now: try another availability domain, or later.
+2. **Open the ports.** In the instance's subnet, open the security list and add an ingress rule: source
+   `0.0.0.0/0`, protocol TCP, destination ports `80,443`. (`setup.sh` opens the firewall inside the server.)
+3. **Connect:** `ssh -i your-key.key ubuntu@<server-ip>`
+4. **Install.** Use the address Vercel gave your dashboard (section 2):
+
+   ```bash
+   git clone https://github.com/kushagra2304/GhostQA.git
+   cd GhostQA/infra/deploy
+   DASHBOARD_URL=https://ghostqa.vercel.app bash setup.sh
+   ```
+
+   The first build takes a while. The script ends by printing the API address, or what to check if the
+   server cannot be reached.
+
+If the repository is private, send your last commit from your own machine instead of `git clone`
+(in Git Bash, from the repository root):
+
+```bash
+git archive --format=tar.gz HEAD | ssh -i your-key.key ubuntu@<server-ip> "mkdir -p GhostQA && tar -xzf - -C GhostQA"
+```
+
+**To update:** `git pull` (or send the commit again), then in `infra/deploy` run
+`sudo docker compose -f docker-compose.prod.yml up -d --build`.
+
+## 1b. Google Cloud
 
 Needs: a Google Cloud project with billing (the free trial credit works) and `gcloud` signed in.
 
@@ -28,7 +68,10 @@ sent. Finally it runs `setup.sh` on the VM, which:
 - installs Docker,
 - writes `infra/deploy/.env` with fresh random secrets (database, storage, JWT, the key that encrypts
   test-account passwords, GitHub tokens and users' OpenRouter keys),
+- opens the web ports if the server has its own firewall,
 - starts `docker-compose.prod.yml` with `GHOSTQA_HOSTED=1` and the public demo on.
+
+## The server's settings
 
 The API address is `https://<ip-with-dashes>.sslip.io` (sslip.io maps the name to the IP, so Caddy
 can get a real certificate without buying a domain). To use your own domain, point an A record at
@@ -53,7 +96,7 @@ setup keeps working with just `OPENROUTER_API_KEY` in `.env`.
 
 Check: `curl https://<api>/health` → `{"status":"ok","database":"ok","redis":"ok"}`.
 
-Any other Linux server with Docker works the same way: clone, then `DASHBOARD_URL=... ./setup.sh`.
+Any other Debian or Ubuntu server works the same way: clone, then `DASHBOARD_URL=... bash setup.sh`.
 
 ### Limits
 
@@ -66,7 +109,6 @@ then run `docker compose -f docker-compose.prod.yml up -d`. `0` means no limit.
 | `GHOSTQA_SCANS_PER_DAY` | 5 | Scans a user can start in 24 hours. |
 | `GHOSTQA_MAX_STEPS` | 100 | Steps in one scan. |
 | `GHOSTQA_SIGNUPS_PER_HOUR` | 5 | New accounts from one address. |
-
 | `GHOSTQA_KEEP_FILES_DAYS` | 7 | Days to keep a finished scan's screenshots, video and network log. The report stays. |
 | `WORKER_MEMORY` | 2g | Memory for each worker (one scan at a time). |
 
@@ -83,16 +125,17 @@ vercel deploy --prod
 ```
 
 Or in the Vercel web UI: import the GitHub repository, set **Root Directory** to `apps/web`, and add
-`NEXT_PUBLIC_API_URL`. If the dashboard's final address differs from the `DASHBOARD_URL` given to the
+`NEXT_PUBLIC_API_URL`. Set `NEXT_PUBLIC_GITHUB_URL` too if the repository is public: the home page then links
+to the code. Both are read when the dashboard is built, so redeploy after changing them. If the dashboard's final address differs from the `DASHBOARD_URL` given to the
 server, update `DASHBOARD_URL` in the VM's `.env` (it is the allowed CORS origin and the link used in
 GitHub issues) and restart the API.
 
 ## 3. Check the demo
 
-Open `https://<dashboard>/demo` and click **Run demo scan**. The scan starts within seconds: the
+The home page needs no server. Then open `https://<dashboard>/demo` and click **Run demo scan**. The scan starts within seconds: the
 live view shows the browser's screen and the problems as they are found.
 
-## Updating
+## Updating on Google Cloud
 
 Commit your changes, then from the repository root:
 

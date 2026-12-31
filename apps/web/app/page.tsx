@@ -1,154 +1,158 @@
-"use client";
-
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { Globe, Plus } from "lucide-react";
-import { RequireAuth } from "@/components/auth";
-import { ErrorNote, PageTitle, StatusBadge } from "@/components/shell";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { api, type Project, type Run } from "@/lib/api";
-import { timeAgo } from "@/lib/labels";
+import { Play } from "lucide-react";
+import { SpotTheBugs } from "@/components/spot-the-bugs";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-type ProjectWithRun = Project & { lastRun?: Run };
+// The public home page. It is static and never calls the API, so it still works when the server is down.
+// Set NEXT_PUBLIC_GITHUB_URL (for example on Vercel) to show the link to the code.
+const GITHUB_URL = process.env.NEXT_PUBLIC_GITHUB_URL;
+
+const STEPS = [
+  {
+    title: "It uses your app",
+    text: "GhostQA opens your site in a real browser. The AI explorer looks at each screen and decides what to try next: click, type, log in, check out.",
+  },
+  {
+    title: "It checks every step",
+    text: "Plain code, not AI, looks for crashes, failed requests, broken links and images, dead buttons, bad forms, slow pages and layouts that break on phones.",
+  },
+  {
+    title: "It shows you the proof",
+    text: "Each problem comes with a screenshot, a video clip, steps to repeat it and a suggested fix. You can file it as a GitHub issue.",
+  },
+];
+
+// Keep in step with docs/benchmarks.md.
+const RESULTS = [
+  { test: "Planted bugs in BugShop, our test store", result: "20 of 20 found" },
+  { test: "Planted security holes in BugShop", result: "11 of 11 found" },
+  { test: "False alarms on a clean copy of the store", result: "0" },
+  { test: "OWASP Juice Shop, a practice target we did not write", result: "Correct findings in 5 of 16 categories, 0 false alarms" },
+];
 
 export default function HomePage() {
   return (
-    <RequireAuth>
-      <Projects />
-    </RequireAuth>
-  );
-}
+    <div className="space-y-24 py-4 sm:py-8">
+      <SpotTheBugs
+        intro={
+          <>
+            <h1 className="text-4xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl">
+              Seven things are broken on this page. How many can you spot?
+            </h1>
+            <p className="mt-5 max-w-md text-lg text-pretty text-muted-foreground">
+              GhostQA is an AI agent that uses your web app like a customer would, then tells you what is broken and how to
+              fix it.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Link href="/demo" className={cn(buttonVariants({ size: "lg" }), "h-11 px-5 text-base")}>
+                <Play /> Try the live demo
+              </Link>
+              <span className="text-sm text-muted-foreground">Free, no account needed</span>
+            </div>
+          </>
+        }
+      />
 
-function Projects() {
-  const [projects, setProjects] = useState<ProjectWithRun[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const list = await api<Project[]>("/projects");
-      const withRuns = await Promise.all(
-        list.map(async (p) => ({ ...p, lastRun: (await api<Run[]>(`/projects/${p.id}/runs`))[0] })),
-      );
-      setProjects(withRuns);
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }, []);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load
-    load();
-  }, [load]);
-
-  return (
-    <>
-      <PageTitle title="Your projects" subtitle="Each project is one web app (or one environment, like staging) to test.">
-        <Button onClick={() => setAdding(true)}>
-          <Plus /> New project
-        </Button>
-      </PageTitle>
-      <ErrorNote error={error} />
-      {(adding || projects?.length === 0) && (
-        <NewProject
-          onCreated={(p) => {
-            setAdding(false);
-            setProjects((ps) => [p, ...(ps ?? [])]);
-          }}
-          onCancel={projects?.length ? () => setAdding(false) : undefined}
-        />
-      )}
-      {projects === null && !error && <p className="text-sm text-muted-foreground">Loading projects…</p>}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {projects?.map((p) => (
-          <Link key={p.id} href={`/projects/${p.id}`} className="group">
-            <Card className="h-full transition-shadow group-hover:shadow-md">
-              <CardHeader>
-                <CardTitle className="group-hover:underline">{p.name}</CardTitle>
-                <CardDescription className="flex items-center gap-1.5 truncate">
-                  <Globe className="size-3.5 shrink-0" aria-hidden />
-                  {p.base_url}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-sm text-muted-foreground">
-                {p.lastRun ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge status={p.lastRun.status} />
-                    <span>
-                      {p.lastRun.findings_count} finding{p.lastRun.findings_count === 1 ? "" : "s"} ·{" "}
-                      {timeAgo(p.lastRun.created_at)}
-                    </span>
-                  </div>
-                ) : (
-                  "Not scanned yet"
-                )}
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
-      </div>
-    </>
-  );
-}
-
-function NewProject({ onCreated, onCancel }: { onCreated: (p: Project) => void; onCancel?: () => void }) {
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      onCreated(await api<Project>("/projects", { method: "POST", json: { name, base_url: url } }));
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card className="mb-6">
-      <CardHeader>
-        <CardTitle>Add a web app to test</CardTitle>
-        <CardDescription>
-          Only add apps you own or have permission to test. To try GhostQA, use the demo shop:{" "}
-          <button type="button" className="font-mono underline" onClick={() => (setName("BugShop demo"), setUrl("http://bugshop:3000"))}>
-            http://bugshop:3000
-          </button>
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
-          <div className="space-y-1.5">
-            <Label htmlFor="project-name">Name</Label>
-            <Input id="project-name" required placeholder="My shop (staging)" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="project-url">Address (URL)</Label>
-            <Input id="project-url" required placeholder="https://staging.example.com" value={url} onChange={(e) => setUrl(e.target.value)} />
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" disabled={busy}>
-              {busy ? "Adding…" : "Add project"}
-            </Button>
-            {onCancel && (
-              <Button type="button" variant="ghost" onClick={onCancel}>
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-        <div className="mt-3">
-          <ErrorNote error={error} />
+      <section aria-labelledby="video" className="grid items-center gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,6fr)]">
+        {/* No sound track; everything is said in on-screen captions. */}
+        <video
+          controls
+          playsInline
+          preload="none"
+          poster="/home/demo-poster.webp"
+          width={1280}
+          height={800}
+          aria-label="Screen recording of a GhostQA scan, from start to report"
+          className="h-auto w-full rounded-md border bg-muted"
+        >
+          <source src="/home/demo.mp4" type="video/mp4" />
+        </video>
+        <div className="lg:order-first">
+          <h2 id="video" className="text-2xl font-semibold tracking-tight">
+            Watch a scan from start to finish
+          </h2>
+          <p className="mt-3 text-muted-foreground">
+            84 seconds, no sound. You see the browser as GhostQA works, problems as they turn up, and the finished report.
+          </p>
         </div>
-      </CardContent>
-    </Card>
+      </section>
+
+      <section aria-labelledby="how">
+        <h2 id="how" className="text-2xl font-semibold tracking-tight">
+          How it works
+        </h2>
+        <ol className="mt-6 grid gap-x-10 gap-y-8 md:grid-cols-3">
+          {STEPS.map((s, i) => (
+            <li key={s.title} className="border-t-2 border-foreground pt-4">
+              <h3 className="font-semibold">
+                {i + 1}. {s.title}
+              </h3>
+              <p className="mt-2 text-muted-foreground">{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="results" className="grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,6fr)]">
+        <div>
+          <h2 id="results" className="text-2xl font-semibold tracking-tight">
+            How well it works
+          </h2>
+          <p className="mt-3 text-muted-foreground">
+            These tests follow a fixed route or simple links, so they measure the checks. How much the AI explorer finds on
+            its own has not been measured yet.
+          </p>
+        </div>
+        <table className="w-full self-start text-left">
+          <thead className="sr-only">
+            <tr>
+              <th scope="col">Test</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {RESULTS.map((r) => (
+              <tr key={r.test} className="border-b align-top first:border-t">
+                <th scope="row" className="w-1/2 py-3.5 pr-6 font-normal text-muted-foreground">
+                  {r.test}
+                </th>
+                <td className="py-3.5 font-medium">{r.result}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="own-site" className="flex flex-wrap items-end justify-between gap-6 border-t pt-10">
+        <div>
+          <h2 id="own-site" className="text-2xl font-semibold tracking-tight">
+            Test your own site
+          </h2>
+          <p className="mt-3 max-w-xl text-muted-foreground">
+            Create a free account and prove you own the site. The quick crawl needs no AI key; AI scans run on your own
+            OpenRouter key.
+          </p>
+        </div>
+        <Link href="/register" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5 text-base")}>
+          Create an account
+        </Link>
+      </section>
+
+      <footer className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+        <span>
+          Built by{" "}
+          <a href="https://github.com/kushagra2304" className="text-foreground underline underline-offset-4">
+            Kushagra Sharma
+          </a>{" "}
+          with Next.js, FastAPI, Playwright, Postgres and Redis.
+        </span>
+        {GITHUB_URL && (
+          <a href={GITHUB_URL} className="text-foreground underline underline-offset-4">
+            Read the code
+          </a>
+        )}
+      </footer>
+    </div>
   );
 }

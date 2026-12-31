@@ -59,7 +59,7 @@ mcp_server/        MCP server for Claude / MCP clients (Phase 8)
 benchmarks/
   bugshop/         demo store with 20 planted bugs + answer_key.yaml
   juice_shop/      OWASP Juice Shop config       (Phase 7)
-infra/             docker-compose.yml, deploy/ (Google Cloud VM + Vercel)
+infra/             docker-compose.yml, deploy/ (Oracle or Google Cloud + Vercel)
 docs/              benchmarks, evals, safety, deploy, mcp
 LIMITATIONS.md     what GhostQA does not do
 tests/             Python tests
@@ -90,7 +90,7 @@ pytest
 ## The dashboard (Phase 4)
 
 `docker compose -f infra/docker-compose.yml up -d --build` and open **http://localhost:3200**.
-Sign up, add a project (the demo shop is `http://bugshop:3000`), start a scan.
+Click **Sign in**, create an account, add a project (the demo shop is `http://bugshop:3000`), start a scan.
 
 - **Live view:** the agent's current screen, step counter, problems as they are found, and every
   action with the agent's reason. Fed by a WebSocket (`/runs/{id}/live`) that replays recent events
@@ -242,8 +242,8 @@ How each safety rule is enforced: [docs/safety.md](docs/safety.md).
   hosted service the server's key is never spent on users' scans unless `GHOSTQA_SHARE_SERVER_KEY=1`.
 - **Public demo.** `/demo` lets anyone start a scan of BugShop (QA or security) with a read-only
   token; scans are shared, use the free crawler, and are limited per hour.
-- **Deploy.** Dashboard on Vercel; API, workers, Postgres, Redis and storage on one Google Cloud VM
-  with automatic HTTPS. `GHOSTQA_HOSTED=1` makes a public server refuse private addresses and
+- **Deploy.** Dashboard on Vercel; API, workers, Postgres, Redis and storage on one server (Oracle
+  Cloud's free ARM tier or Google Cloud) with automatic HTTPS. `GHOSTQA_HOSTED=1` makes a public server refuse private addresses and
   require a verified domain for every scan: [docs/deploy.md](docs/deploy.md).
 
 ## Evals (Phase 5)
