@@ -155,7 +155,7 @@ export default function HomePage() {
             width={1280}
             height={800}
             aria-label="Screen recording of a GhostQA scan, from start to report"
-            className="h-auto w-full rounded-lg border bg-muted shadow-[0_24px_60px_-28px_oklch(0.25_0.06_262/0.45)]"
+            className="h-auto w-full rounded-lg border bg-muted shadow-[0_24px_60px_-28px_var(--shade)]"
           >
             <source src="/home/demo.mp4" type="video/mp4" />
           </video>
@@ -196,26 +196,26 @@ export default function HomePage() {
       </section>
 
       {/* Dark in both themes: the page ends like the lights going out. */}
-      <section aria-labelledby="own-site" className="bg-[oklch(0.21_0.05_264)] text-[oklch(0.96_0.01_258)]">
+      <section aria-labelledby="own-site" className="bg-finale text-white">
         <Reveal className={cn(WIDE, "flex flex-wrap items-center justify-between gap-x-10 gap-y-8 py-20")}>
           <div className="max-w-xl">
             <h2 id="own-site" className={H2}>
               Let it loose on your own site
             </h2>
-            <p className="mt-4 text-lg text-[oklch(0.8_0.025_258)]">
+            <p className="mt-4 text-lg text-white/75">
               Create a free account and add your site. The quick crawl needs no AI key. AI scans can run on free models
               with your own OpenRouter key.
             </p>
           </div>
           <Link
             href="/register"
-            className={cn(buttonVariants({ size: "lg" }), "bg-white text-[oklch(0.21_0.05_264)] hover:bg-[oklch(0.9_0.02_258)]")}
+            className={cn(buttonVariants({ size: "lg" }), "bg-white text-finale hover:bg-white/85")}
           >
             Create an account
           </Link>
         </Reveal>
         <footer className="border-t border-white/15">
-          <div className={cn(WIDE, "flex flex-wrap justify-between gap-x-6 gap-y-2 py-6 text-sm text-[oklch(0.8_0.025_258)]")}>
+          <div className={cn(WIDE, "flex flex-wrap justify-between gap-x-6 gap-y-2 py-6 text-sm text-white/75")}>
             <span>
               Built by{" "}
               <a href="https://github.com/kushagra2304" className="text-white underline underline-offset-4">
@@ -259,7 +259,7 @@ function CheckList({ title, items, note }: { title: string; items: string[][]; n
 /** One real problem from BugShop (BUG-08 in its answer key), shown the way a report shows it. */
 function ExampleFinding() {
   return (
-    <Reveal effect="grow" className="overflow-hidden rounded-lg border bg-card shadow-[0_24px_60px_-28px_oklch(0.25_0.06_262/0.45)]">
+    <Reveal effect="grow" className="overflow-hidden rounded-lg border bg-card shadow-[0_24px_60px_-28px_var(--shade)]">
       <div className="border-b p-5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <SeverityBadge severity="medium" />

@@ -34,7 +34,7 @@ export function ScrollStory() {
   return (
     <div className="grid gap-x-16 lg:grid-cols-[minmax(0,7fr)_minmax(0,4fr)]">
       <div className="hidden lg:block">
-        <div className="sticky top-[calc(50vh-15rem)] overflow-hidden rounded-lg border bg-card shadow-[0_24px_60px_-28px_oklch(0.25_0.06_262/0.45)]">
+        <div className="sticky top-[calc(50vh-15rem)] overflow-hidden rounded-lg border bg-card shadow-[0_24px_60px_-28px_var(--shade)]">
           <div className="flex h-10 items-center border-b bg-muted px-4 font-mono text-xs text-muted-foreground">
             bugshop{MOMENTS[at].page}
           </div>

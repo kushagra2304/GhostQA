@@ -56,7 +56,7 @@ export function HeroScan() {
   const spot = target ? { left: target[0] + target[2] / 2, top: target[1] + target[3] / 2 } : { left: 50, top: 80 };
 
   return (
-    <div ref={frame} className="overflow-hidden rounded-lg border bg-card shadow-[0_24px_60px_-28px_oklch(0.25_0.06_262/0.45)]">
+    <div ref={frame} className="overflow-hidden rounded-lg border bg-card shadow-[0_24px_60px_-28px_var(--shade)]">
       <div className="flex h-10 items-center justify-between gap-3 border-b bg-muted px-4 text-sm">
         <span className="truncate font-mono text-xs text-muted-foreground">bugshop, our test store</span>
         <span className="shrink-0 tabular-nums">
@@ -102,7 +102,7 @@ export function HeroScan() {
           <div
             key={`sweep-${round}`}
             aria-hidden
-            className="sweep pointer-events-none absolute inset-x-0 h-1/4 border-b-2 border-[oklch(0.55_0.21_264)] bg-linear-to-b from-transparent to-[oklch(0.55_0.21_264/0.22)]"
+            className="sweep pointer-events-none absolute inset-x-0 h-1/4 border-b-2 border-ghost bg-linear-to-b from-transparent to-ghost/20"
           />
         )}
         <div
@@ -113,7 +113,7 @@ export function HeroScan() {
           )}
           style={{ left: `${spot.left}%`, top: `${spot.top}%` }}
         >
-          <div className="ghost-float flex size-12 items-center justify-center rounded-full bg-[oklch(0.47_0.21_264)] text-white shadow-[0_8px_24px_-6px_oklch(0.3_0.15_264/0.7)]">
+          <div className="ghost-float flex size-12 items-center justify-center rounded-full bg-ghost text-white shadow-[0_8px_24px_-6px_oklch(0_0_0/0.5)]">
             <Ghost className="size-6" />
           </div>
         </div>
