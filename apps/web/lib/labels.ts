@@ -40,12 +40,12 @@ export const SEVERITY: Record<Severity, { label: string; explain: string; classN
   critical: {
     label: "Critical",
     explain: "Blocks users from finishing an important task. Fix first.",
-    className: "bg-red-600 text-white",
+    className: "bg-bug text-white",
     order: 0,
   },
-  high: { label: "High", explain: "A serious problem many users will hit.", className: "bg-orange-500 text-white", order: 1 },
-  medium: { label: "Medium", explain: "Annoying or confusing, but users can work around it.", className: "bg-amber-200 text-amber-950", order: 2 },
-  low: { label: "Low", explain: "Minor; fix when convenient.", className: "bg-slate-200 text-slate-800", order: 3 },
+  high: { label: "High", explain: "A serious problem many users will hit.", className: "bg-orange-700 text-white", order: 1 },
+  medium: { label: "Medium", explain: "Annoying or confusing, but users can work around it.", className: "bg-warning-soft text-warning-ink", order: 2 },
+  low: { label: "Low", explain: "Minor; fix when convenient.", className: "bg-secondary text-secondary-foreground", order: 3 },
 };
 
 // The same levels, explained for security findings.
@@ -57,11 +57,11 @@ export const SECURITY_SEVERITY: Record<Severity, string> = {
 };
 
 export const STATUS: Record<RunStatus, { label: string; className: string }> = {
-  queued: { label: "Waiting to start", className: "bg-slate-100 text-slate-700" },
-  running: { label: "Scanning", className: "bg-blue-100 text-blue-800" },
-  done: { label: "Finished", className: "bg-emerald-100 text-emerald-800" },
-  failed: { label: "Failed", className: "bg-red-100 text-red-800" },
-  stopped: { label: "Stopped", className: "bg-slate-200 text-slate-700" },
+  queued: { label: "Waiting to start", className: "bg-muted text-muted-foreground" },
+  running: { label: "Scanning", className: "bg-info-soft text-info-ink" },
+  done: { label: "Finished", className: "bg-success-soft text-success-ink" },
+  failed: { label: "Failed", className: "bg-bug-soft text-bug-ink" },
+  stopped: { label: "Stopped", className: "bg-secondary text-secondary-foreground" },
 };
 
 export const MODELS = [

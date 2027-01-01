@@ -76,7 +76,7 @@ function ProjectView() {
           </CardHeader>
         </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+        <div className="grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
           <NewScan project={project} />
           <div className="space-y-6">
             <SecurityAccess project={project} onChange={load} />
@@ -188,14 +188,14 @@ function NewScan({ project }: { project: Project }) {
         <form onSubmit={start} className="space-y-5">
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">What to check</legend>
-            <label className="flex items-start gap-3 rounded-lg border p-3">
+            <label className="flex items-start gap-3 rounded-lg border p-3 transition-colors duration-200 ease-glide has-checked:border-primary has-checked:bg-info-soft/50">
               <input type="radio" name="mode" checked={mode === "qa"} onChange={() => setMode("qa")} className="mt-1" />
               <span>
                 <span className="block text-sm font-medium">Bugs (QA mode)</span>
                 <span className="text-sm text-muted-foreground">Broken pages, links, buttons, forms, phone layout, slow pages.</span>
               </span>
             </label>
-            <label className={cn("flex items-start gap-3 rounded-lg border p-3", !project.security_allowed && "opacity-60")}>
+            <label className={cn("flex items-start gap-3 rounded-lg border p-3 transition-colors duration-200 ease-glide has-checked:border-primary has-checked:bg-info-soft/50", !project.security_allowed && "opacity-60")}>
               <input
                 type="radio"
                 name="mode"
@@ -214,7 +214,7 @@ function NewScan({ project }: { project: Project }) {
               </span>
             </label>
             {mode === "security" && (
-              <label className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+              <label className="flex items-start gap-2 rounded-lg bg-warning-soft p-3 text-sm text-warning-ink">
                 <input type="checkbox" required checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
                 <span>I own this site or have written permission from its owner to test it.</span>
               </label>
@@ -232,7 +232,7 @@ function NewScan({ project }: { project: Project }) {
               id="model"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              className="h-9 w-full rounded-lg border bg-background px-3 text-sm"
+              className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm"
             >
               {[...MODELS, CUSTOM_MODEL].map((m) => (
                 <option key={m.value} value={m.value}>
@@ -256,7 +256,7 @@ function NewScan({ project }: { project: Project }) {
               </p>
             )}
             {needsKey && (
-              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              <p className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-ink">
                 AI scans need your OpenRouter key.{" "}
                 <Link href="/settings" className="font-medium underline">
                   Add it in Settings
@@ -387,12 +387,12 @@ function SecurityAccess({ project, onChange }: { project: Project; onChange: () 
           <p className="text-muted-foreground">Loading…</p>
         ) : info.local_target ? (
           <p className="flex items-start gap-2">
-            <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+            <BadgeCheck className="mt-0.5 size-4 shrink-0 text-success-ink" aria-hidden />
             This is a local or private-network address (your own machine), so no verification is needed.
           </p>
         ) : info.verified ? (
           <p className="flex items-start gap-2">
-            <BadgeCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />
+            <BadgeCheck className="mt-0.5 size-4 shrink-0 text-success-ink" aria-hidden />
             Ownership verified{info.verified_at ? ` on ${new Date(info.verified_at).toLocaleDateString()}` : ""}.
           </p>
         ) : (

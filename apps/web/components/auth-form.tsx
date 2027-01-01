@@ -50,9 +50,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   });
 
   return (
-    <Card className="mx-auto mt-8 w-full max-w-sm">
+    <Card className="mx-auto mt-6 w-full max-w-md sm:mt-12 [--card-spacing:--spacing(7)]">
       <CardHeader>
-        <CardTitle className="text-xl">{register ? "Create your account" : "Sign in to GhostQA"}</CardTitle>
+        <CardTitle className="text-2xl">{register ? "Create your account" : "Sign in to GhostQA"}</CardTitle>
         <CardDescription>
           {register
             ? "GhostQA explores your web app like a real user and tells you what is broken."
@@ -83,7 +83,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             />
           </div>
           <ErrorNote error={error} />
-          <Button type="submit" className="w-full" disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? "Please wait…" : register ? "Create account" : "Sign in"}
           </Button>
         </form>

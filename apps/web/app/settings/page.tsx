@@ -121,7 +121,7 @@ function OpenRouterKey({ user }: { user: User }) {
             encrypted, and never shows it again.
           </p>
           <ErrorNote error={error} />
-          {saved && <p className="text-sm text-emerald-700">Key saved. Your AI scans now use it.</p>}
+          {saved && <p className="text-sm text-success-ink">Key saved. Your AI scans now use it.</p>}
           <Button type="submit" disabled={busy}>
             {busy ? "Checking…" : "Save key"}
           </Button>

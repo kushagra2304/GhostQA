@@ -1,78 +1,90 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Ghost } from "lucide-react";
 import { useAuth } from "./auth";
-import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "./theme-toggle";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SEVERITY, STATUS } from "@/lib/labels";
 import type { RunStatus, Severity } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
+function NavLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
+  const here = usePathname();
+  const active = here === href || here.startsWith(`${href}/`);
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap text-muted-foreground transition-colors duration-200 ease-glide hover:text-foreground",
+        active && "bg-secondary font-medium text-foreground",
+        className,
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
 export function AppHeader() {
   const { user, ready, demo, signOut } = useAuth();
   const router = useRouter();
   return (
-    <header className="border-b bg-background print:hidden">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-          <Ghost className="size-5" aria-hidden />
-          GhostQA
+    <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-md print:hidden">
+      <div className="mx-auto flex h-(--header) max-w-6xl items-center gap-1 px-4 sm:px-6">
+        <Link href="/" className="group mr-1 flex items-center gap-2 font-heading sm:mr-3 text-lg font-bold tracking-tight">
+          <Ghost
+            className="size-6 text-primary transition-transform duration-300 ease-glide group-hover:-translate-y-0.5 group-hover:-rotate-6 motion-reduce:transform-none"
+            aria-hidden
+          />
+          <span className={cn(user && "sr-only sm:not-sr-only")}>GhostQA</span>
         </Link>
         {user && (
-          <>
-            <Link href="/projects" className="text-sm text-muted-foreground hover:text-foreground">
-              Projects
-            </Link>
-            {demo ? (
-              <>
-                <Link href="/demo" className="text-sm text-muted-foreground hover:text-foreground">
-                  Demo
-                </Link>
-                <Badge variant="secondary" className="ml-auto">
-                  Public demo · read-only
-                </Badge>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    signOut();
-                    router.push("/register");
-                  }}
-                >
-                  Sign up to scan your site
-                </Button>
-              </>
-            ) : (
-              <>
-                <Link href="/settings" className="text-sm text-muted-foreground hover:text-foreground">
-                  Settings
-                </Link>
-                <span className="ml-auto text-sm text-muted-foreground">{user.name}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    signOut();
-                    router.push("/login");
-                  }}
-                >
-                  Log out
-                </Button>
-              </>
-            )}
-          </>
-        )}
-        {ready && !user && (
-          <nav aria-label="Account" className="ml-auto flex items-center gap-4 text-sm">
-            <Link href="/demo" className="text-muted-foreground hover:text-foreground">
-              Demo
-            </Link>
-            <Link href="/login" className="text-muted-foreground hover:text-foreground">
-              Sign in
-            </Link>
+          <nav aria-label="Main" className="flex items-center gap-0.5">
+            <NavLink href="/projects">Projects</NavLink>
+            {demo ? <NavLink href="/demo">Demo</NavLink> : <NavLink href="/settings">Settings</NavLink>}
           </nav>
         )}
+        {ready && !user && (
+          <nav aria-label="Main" className="hidden items-center gap-0.5 sm:flex">
+            <NavLink href="/demo">Live demo</NavLink>
+            <NavLink href="/replay">AI replay</NavLink>
+          </nav>
+        )}
+
+        <div className="ml-auto flex items-center gap-1.5">
+          {user && demo && (
+            <Badge variant="secondary" className="hidden md:inline-flex">
+              Public demo, read-only
+            </Badge>
+          )}
+          {user && !demo && <span className="mr-1 hidden text-sm text-muted-foreground sm:inline">{user.name}</span>}
+          <ThemeToggle />
+          {user && (
+            <Button
+              variant={demo ? "default" : "ghost"}
+              onClick={() => {
+                signOut();
+                router.push(demo ? "/register" : "/login");
+              }}
+            >
+              {demo ? "Sign up" : "Log out"}
+            </Button>
+          )}
+          {ready && !user && (
+            <>
+              <Link href="/login" className={buttonVariants({ variant: "ghost" })}>
+                Sign in
+              </Link>
+              <Link href="/register" className={cn(buttonVariants(), "hidden sm:inline-flex")}>
+                Create account
+              </Link>
+            </>
+          )}
+        </div>
       </div>
     </header>
   );
@@ -80,10 +92,10 @@ export function AppHeader() {
 
 export function PageTitle({ title, subtitle, children }: { title: string; subtitle?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
+        <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance">{title}</h1>
+        {subtitle && <div className="mt-2 max-w-3xl text-muted-foreground">{subtitle}</div>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
@@ -112,7 +124,7 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+    <p role="alert" className="rounded-md bg-bug-soft px-3 py-2 text-sm text-bug-ink">
       {error}
     </p>
   );
@@ -120,10 +132,10 @@ export function ErrorNote({ error }: { error: string | null }) {
 
 export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>}
+    <div className="bg-card p-5">
+      <div className="text-sm text-muted-foreground">{label}</div>
+      <div className="mt-1 font-heading text-2xl font-semibold tabular-nums">{value}</div>
+      {hint && <div className="mt-0.5 text-sm text-muted-foreground">{hint}</div>}
     </div>
   );
 }

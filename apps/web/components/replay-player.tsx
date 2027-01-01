@@ -45,7 +45,7 @@ export function ReplayPlayer() {
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-      <div className="overflow-hidden rounded-md border bg-background">
+      <div className="overflow-hidden rounded-lg border bg-card">
         <div className="border-b bg-muted/50 px-3 py-2 font-mono text-xs text-muted-foreground">bugshop{step.page}</div>
         {/* eslint-disable-next-line @next/next/no-img-element -- small static pictures, swapped every step */}
         <img
@@ -80,7 +80,7 @@ export function ReplayPlayer() {
             onChange={(e) => go(Number(e.target.value))}
             aria-label="Step"
             aria-valuetext={`Step ${at + 1} of ${steps.length}: ${step.action}`}
-            className="min-w-0 flex-1 accent-foreground"
+            className="min-w-0 flex-1 accent-primary"
           />
           <span className="text-xs text-muted-foreground tabular-nums">
             {at + 1} / {steps.length}
@@ -89,17 +89,17 @@ export function ReplayPlayer() {
       </div>
 
       <div>
-        <div className="min-h-32 border-t-2 border-foreground pt-4">
+        <div className="min-h-32 border-t-2 border-primary pt-4">
           <p className="text-lg leading-snug font-semibold text-balance">{step.action}</p>
           <p className="mt-2 text-muted-foreground">{step.reason}</p>
           {step.found.map((f) => (
-            <p key={f} className="mt-2 flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            <p key={f} className="mt-2 flex gap-2 rounded-md bg-warning-soft px-3 py-2 text-sm text-warning-ink">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /> {f}
             </p>
           ))}
         </div>
         <h2 className="mt-6 text-sm font-semibold">All steps</h2>
-        <ol ref={list} className="relative mt-2 max-h-80 overflow-y-auto rounded-md border bg-background">
+        <ol ref={list} className="relative mt-2 max-h-80 overflow-y-auto rounded-lg border bg-card">
           {steps.map((s, i) => (
             <li key={s.index} className="border-b last:border-b-0">
               <button

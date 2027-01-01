@@ -68,9 +68,9 @@ function Projects() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {projects?.map((p) => (
           <Link key={p.id} href={`/projects/${p.id}`} className="group">
-            <Card className="h-full transition-shadow group-hover:shadow-md">
+            <Card className="h-full transition-[box-shadow,translate] duration-300 ease-glide group-hover:-translate-y-0.5 group-hover:shadow-lg group-hover:ring-primary/40 motion-reduce:translate-none">
               <CardHeader>
-                <CardTitle className="group-hover:underline">{p.name}</CardTitle>
+                <CardTitle>{p.name}</CardTitle>
                 <CardDescription className="flex items-center gap-1.5 truncate">
                   <Globe className="size-3.5 shrink-0" aria-hidden />
                   {p.base_url}

@@ -125,8 +125,8 @@ vercel deploy --prod
 ```
 
 Or in the Vercel web UI: import the GitHub repository, set **Root Directory** to `apps/web`, and add
-`NEXT_PUBLIC_API_URL`. Set `NEXT_PUBLIC_GITHUB_URL` too if the repository is public: the home page then links
-to the code. Both are read when the dashboard is built, so redeploy after changing them. If the dashboard's final address differs from the `DASHBOARD_URL` given to the
+`NEXT_PUBLIC_API_URL`. The home page links to this repository; set
+`NEXT_PUBLIC_GITHUB_URL` to link to your own copy. Both are read when the dashboard is built, so redeploy after changing them. If the dashboard's final address differs from the `DASHBOARD_URL` given to the
 server, update `DASHBOARD_URL` in the VM's `.env` (it is the allowed CORS origin and the link used in
 GitHub issues) and restart the API.
 

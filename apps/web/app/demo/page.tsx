@@ -89,7 +89,7 @@ export default function DemoPage() {
         }
       />
       {user && !demo && (
-        <p className="mb-4 rounded-md border bg-amber-50 p-3 text-sm">
+        <p className="mb-4 rounded-md bg-warning-soft p-3 text-sm text-warning-ink">
           You are signed in as {user.name}. Starting the demo signs you out; sign in again afterwards.
         </p>
       )}

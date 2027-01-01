@@ -133,7 +133,7 @@ function FindingView() {
               <p>{finding.description}</p>
               {finding.category === "security" && typeof finding.details.message === "string" && (
                 <div>
-                  <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Evidence</div>
+                  <div className="mb-1 text-sm text-muted-foreground">Evidence</div>
                   <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 font-mono text-xs leading-5">
                     {finding.details.message}
                   </pre>
@@ -184,14 +184,14 @@ function FindingView() {
             </CardContent>
           </Card>
           {why && (
-            <Card className="border-amber-200 bg-amber-50/50">
+            <Card className="bg-warning-soft text-warning-ink ring-0">
               <CardHeader>
                 <CardTitle>Why it matters</CardTitle>
               </CardHeader>
               <CardContent className="text-sm">{why}</CardContent>
             </Card>
           )}
-          <Card className="border-emerald-200 bg-emerald-50/50">
+          <Card className="bg-success-soft text-success-ink ring-0 [&_[data-slot=card-description]]:text-success-ink/80">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Lightbulb className="size-4" aria-hidden /> How to fix it
@@ -296,7 +296,7 @@ function FileIssue({ runId, finding, onFiled }: { runId: string; finding: Findin
             Open project settings
           </Link>
         )}
-        {plan?.warning && <p className="rounded-md border border-amber-300 bg-amber-50 p-3">{plan.warning}</p>}
+        {plan?.warning && <p className="rounded-md bg-warning-soft p-3 text-warning-ink">{plan.warning}</p>}
         {plan && (
           <>
             <div className="font-medium">{plan.title}</div>
