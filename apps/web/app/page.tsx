@@ -143,7 +143,7 @@ export default function HomePage() {
           <h2 id="video" className={H2}>
             Watch a scan from start to finish
           </h2>
-          <p className="mt-4 text-lg text-muted-foreground">84 seconds, with captions and no sound.</p>
+          <p className="mt-4 text-lg text-muted-foreground">90 seconds, with captions and no sound.</p>
         </Reveal>
         <Reveal effect="grow" className="mx-auto mt-10 max-w-5xl">
           {/* No sound track; everything is said in on-screen captions. */}

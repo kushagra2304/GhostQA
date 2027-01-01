@@ -3,15 +3,20 @@
 An AI agent that tests your web app like a real user, finds bugs and security
 gaps, and tells you how to fix them.
 
-![GhostQA live view: the agent explores BugShop and problems appear as they are found](docs/media/live-view.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/home-dark.png">
+  <img src="docs/media/home-light.png" alt="The GhostQA home page: seven problems marked on a page of the BugShop test store">
+</picture>
 
-**[Watch the 84-second demo](docs/media/ghostqa-demo.webm)** · [Set it up in 3 commands](#setup) ·
+**[Watch the 90-second demo](docs/media/ghostqa-demo.webm)** · [Set it up in 3 commands](#setup) ·
 [Results](#results) · [How it works](#how-it-works) · [Limitations](LIMITATIONS.md)
 
 - **Explores on its own.** A vision model looks at each screen and decides what to click, type or open next.
 - **Reports bugs you can act on.** Each one has a screenshot, a video clip, steps to reproduce and a suggested fix.
 - **Checks security too.** With two test accounts it finds pages where one user can read another user's data.
 - **Runs free on your computer.** It uses free AI models by default, and there is also a crawler that needs no AI.
+
+![A live scan: GhostQA explores BugShop and problems appear as they are found](docs/media/live-view.gif)
 
 **Built with:** Python, FastAPI, Playwright, Next.js, PostgreSQL, Redis, Docker, WebSockets, MCP, OpenRouter.
 
@@ -58,8 +63,9 @@ the store is clean and a scan has almost nothing to find.
 
 ### Your first scan
 
-1. Open [localhost:3200/demo](http://localhost:3200/demo) and click **Run demo scan**. No account or key needed.
-2. Open [localhost:3200/replay](http://localhost:3200/replay) to step through a recorded run of the AI explorer.
+1. Open [localhost:3200](http://localhost:3200). The home page shows what GhostQA does and what it checks.
+2. Click **Run the live demo**, then **Run demo scan**. No account or key needed.
+3. Open [localhost:3200/replay](http://localhost:3200/replay) to step through a recorded run of the AI explorer.
 
 ### Scan your own site with the AI explorer
 
@@ -90,6 +96,7 @@ Every user of your copy who has no key of their own then uses yours.
 ```bash
 docker compose -f infra/docker-compose.yml down             # stop; your scans are kept (adding -v deletes them)
 docker compose -f infra/docker-compose.yml up -d --build    # after a git pull (set BUGS=all again for the demo)
+python infra/demo_video.py --out demo-recording             # record the demo video and GIF again (needs Development below)
 ```
 
 ### If something goes wrong
@@ -101,6 +108,7 @@ docker compose -f infra/docker-compose.yml up -d --build    # after a git pull (
 | The demo scan finds almost nothing | BugShop was started without `BUGS=all`. Run the start command again with it. |
 | "The AI model's provider is not responding" | The free models are down. Try again in a few minutes, or use **Quick crawl (no AI)**. |
 | "The AI model's request limit was reached" | The free daily limit is used up. It resets at 00:00 UTC. |
+| The dashboard still looks old after an update | Reload the page with Ctrl+F5. |
 | Anything else | `docker compose -f infra/docker-compose.yml logs api worker` |
 
 ### Development
@@ -158,6 +166,8 @@ tests/             Python tests
 
 After [setup](#setup), open **http://localhost:3200**. Click **Sign in**, create an account, add a project (the demo shop is `http://bugshop:3000`), start a scan.
 
+- **Light and dark mode:** follows your system setting until you pick one with the button in the header. Printed
+  reports are always light.
 - **Live view:** the agent's current screen, step counter, problems as they are found, and every
   action with the agent's reason. Fed by a WebSocket (`/runs/{id}/live`) that replays recent events
   and then streams new ones from Redis pub/sub.
